@@ -1,0 +1,281 @@
+/* base, mapa, rodada, fim e cume */
+:root{color-scheme:light;--mata:#0b3a2d;--mata2:#124d3c;--mata3:#1b6350;--agua:#6fd3cf;--agua2:#b9ece8;--espuma:#f3fbf8;--terra:#c8452a;--terra2:#9d2f19;--ink:#0a2a21;--ouro:#f0b429}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+#app{max-width:520px;margin:0 auto;background:var(--mata);min-height:100%}
+body{margin:0;background:#06231a;color:var(--espuma);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.t{font-family:"Lilita One",Figtree,sans-serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
+p{margin:0}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid var(--ouro);outline-offset:3px}
+.col{max-width:520px;margin:0 auto;padding:0 16px}
+.bt{display:block;width:100%;min-height:56px;border-radius:16px;background:var(--terra);color:#fff;font:400 22px/1.1 "Lilita One",sans-serif;padding:12px 18px;box-shadow:0 5px 0 var(--terra2)}
+.bt:active{transform:translateY(4px);box-shadow:0 1px 0 var(--terra2)}
+.bt.claro{background:var(--espuma);color:var(--ink);box-shadow:0 5px 0 #a9cfc6}
+.bt.claro:active{box-shadow:0 1px 0 #a9cfc6}
+.cena{position:relative;height:min(42vh,340px);min-height:250px;overflow:hidden;}
+.cena>svg{position:absolute;inset:0;width:100%;height:100%}
+.cena .col{position:relative;padding-top:18px;color:var(--ink)}
+.cena h1{font-size:clamp(34px,11vw,40px)}
+.cena p{font-weight:700;font-size:17px;white-space:nowrap}
+.conta{display:flex;flex-wrap:wrap;gap:6px 16px;padding:16px 0 4px;font-size:15px}
+.conta span{display:flex;align-items:center;gap:7px}
+.conta i{width:18px;height:20px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.reg{padding:20px 0 22px}
+.reg h2{font-size:23px}
+.reg small{display:block;font-size:14px;color:var(--agua2);margin:2px 0 12px}
+.onda{display:block;width:100%;height:26px}
+.fila{display:flex;gap:3px;justify-content:center}
+.fila+.fila{margin-top:-9px}
+.hx{width:44px;height:50px;flex:none;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:grid;place-items:center;background:var(--mata3);transition:transform .15s}
+.hx:hover{transform:scale(1.08)}
+.hx.on{transform:scale(1.14)}
+.hx:focus-visible{outline:0;transform:scale(1.18);filter:brightness(1.3)}
+.hx svg{width:24px;height:24px}
+.hx.c{background:var(--espuma)}.hx.r{background:var(--terra)}
+.barra{position:sticky;bottom:0;background:linear-gradient(transparent,var(--mata) 22%);padding:26px 0 20px;z-index:3}
+.info{background:var(--espuma);color:var(--ink);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.info b{display:block;font-size:17px;line-height:1.25}
+.info span{font-size:15px}
+.jogo{min-height:100dvh;display:flex;flex-direction:column;background:var(--fundo);color:var(--tx);transition:background .25s}
+.jogo>.col{width:100%;flex:1;display:flex;flex-direction:column;padding-bottom:22px}
+.topo{display:flex;align-items:center;gap:14px;padding:12px 0 6px}
+.topo>button{width:44px;height:44px;flex:none;font-size:30px;line-height:1}
+.trilha{position:relative;flex:1;height:40px}
+.trilha::before{content:"";position:absolute;left:0;right:0;bottom:6px;border-bottom:4px dotted currentColor;opacity:.5}
+.pts{font:400 20px "Lilita One",sans-serif;min-width:36px;text-align:right}
+.tipo{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:10px 0 0;font-size:15px}
+.tipo .t{font-size:26px}
+.ouro{align-self:flex-start;margin-top:8px;background:var(--ouro);color:var(--ink);font-weight:700;font-size:14px;border-radius:12px;padding:3px 12px}
+.meio{flex:1;display:flex;flex-direction:column;justify-content:center;padding:18px 0}
+.carta{background:var(--espuma);color:var(--ink);border-radius:22px;padding:28px 22px;min-height:230px;display:flex;flex-direction:column;justify-content:center;gap:16px;box-shadow:0 8px 0 rgba(10,42,33,.22)}
+.carta.vira{animation:vira .35s}
+@keyframes vira{from{transform:rotateY(80deg)}}
+.carta .t{font-size:29px}
+.carta .r{font-size:19px;line-height:1.4;border-top:3px dotted #8fbdb2;padding-top:16px}
+.fonte{font-size:14px;opacity:.75}
+.sit{font-size:27px}
+.lados{position:relative;display:grid;gap:14px}
+.lado{min-height:104px;border-radius:22px;font:400 27px/1.1 "Lilita One",sans-serif;color:var(--ink);background:var(--agua);box-shadow:0 6px 0 #3c9c98;overflow-wrap:anywhere;padding:10px}
+.lado+.lado{background:var(--espuma);box-shadow:0 6px 0 #a9cfc6}
+.lado:active{transform:translateY(5px)}
+.ou{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-22px 0 0 -24px;border-radius:50%;background:var(--terra);color:#fff;display:grid;place-items:center;font:400 19px "Lilita One",sans-serif;z-index:1;pointer-events:none}
+.enun{font-size:18px;line-height:1.45;white-space:pre-line}
+.orig{font-size:14px;opacity:.8;margin:4px 0 10px}
+.alts{display:grid;gap:9px;margin:16px 0}
+.alt{display:flex;gap:12px;align-items:center;text-align:left;min-height:52px;border-radius:14px;background:var(--alt);padding:9px 14px;font-size:17px;line-height:1.3}
+.alt b{font:400 20px "Lilita One",sans-serif;width:18px;flex:none}
+.alt.sel{outline:3px solid var(--sel);outline-offset:-1px}
+.alt.certa{background:var(--agua);color:var(--ink)}
+.alt.falsa{background:var(--terra);color:#fff}
+.aposta p{font-weight:700;margin-bottom:8px}
+.dois{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dois .bt{font-size:20px}
+.vidas{display:flex;gap:6px;margin:6px 0}
+.vidas svg{width:30px;height:30px}
+.folha{position:sticky;bottom:0;margin:auto -16px -22px;padding:20px 16px 22px;border-radius:24px 24px 0 0;color:var(--ink);background:var(--agua2);animation:sobe .28s;z-index:4;box-shadow:0 -8px 24px rgba(5,30,23,.28)}
+.folha.nao{background:#ffd9cd}
+@keyframes sobe{from{transform:translateY(60%)}}
+.folha .t{font-size:27px}
+.folha p{margin:8px 0}
+.folha .seg{background:var(--terra);color:#fff;border-radius:12px;padding:8px 12px;font-weight:700}
+.folha .bt{margin-top:14px}
+.fim{padding:22px 16px 26px}
+.fim .placar{font-size:74px;line-height:1}
+.fim h2{font-size:32px}
+.linhas{margin:20px 0;display:grid;gap:14px}
+.linhas>div{display:flex;gap:14px;align-items:center}
+.linhas i{width:44px;height:50px;flex:none;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:grid;place-items:center;font:400 22px "Lilita One",sans-serif}
+.linhas b{display:block;font-size:18px;line-height:1.25}
+.linhas span{font-size:15px;color:var(--agua2)}
+.cena{background:var(--c2);height:min(46vh,380px);min-height:262px}
+.cena .col{color:var(--tit)}
+.toca{position:relative;height:196px;margin:2px -16px 14px;overflow:hidden;background:radial-gradient(ellipse at 50% 90%,#1d5a46,#0b2c22 60%,#071f18)}
+.toca .onca{position:absolute;left:50%;bottom:4px;width:196px;margin-left:-98px}
+.toca .mato{position:absolute;left:0;right:0;bottom:-2px;width:100%;height:64px;fill:#0a2f24}
+.chefe-t{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 12px}.chefe-t .t{font-size:28px}
+.vidas svg.sai{animation:sai .8s forwards}@keyframes sai{0%{opacity:1}30%{transform:scale(1.5) rotate(-12deg);opacity:1}100%{transform:translateY(34px) rotate(50deg) scale(.7);opacity:0}}
+.palco{flex:1;display:flex;flex-direction:column;animation:entra .34s cubic-bezier(.2,.8,.3,1)}@keyframes entra{from{transform:translateX(56px) rotate(1.500deg);opacity:0}}
+.trilha .quati{width:62px;height:45px;margin-left:-31px;bottom:5px;transition:left .7s ease-in-out}
+.trilha{height:50px}
+.carta .r{animation:none}
+.pontos{display:grid;gap:9px;margin-top:4px}
+.pt{display:flex;gap:12px;align-items:center;text-align:left;min-height:50px;border-radius:14px;padding:9px 14px;background:#dff2ec;font-size:18px;line-height:1.3;transition:background .15s}
+.pt::before{content:"";width:22px;height:22px;flex:none;border-radius:50%;border:3px solid #3c8f80;transition:background .15s}
+.pt[aria-pressed=true]{background:var(--agua)}.pt[aria-pressed=true]::before{background:var(--mata);border-color:var(--mata);box-shadow:inset 0 0 0 3px var(--agua)}
+.lado{transition:transform .3s,opacity .3s}.lado.venceu{transform:scale(1.030)}.lado.caiu{transform:translateY(12px) rotate(2.500deg);opacity:.4}
+.lados.fim .ou{opacity:0}
+.ouro{display:flex;align-items:center;gap:8px;padding:2px 14px 2px 8px;position:relative;overflow:hidden}.ouro .tucano{width:46px}.ouro .tucano{animation:pousa .7s cubic-bezier(.2,.8,.3,1)}@keyframes pousa{from{transform:translate(-120px,-50px) rotate(-18deg)}}
+.ouro::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.85) 50%,transparent 60%);transform:translateX(100%);animation:lustra .5s .45s 1 backwards}@keyframes lustra{from{transform:translateX(-100%)}}
+.gota{position:fixed;z-index:9;width:var(--t);height:var(--t);border-radius:50% 50% 50% 0;pointer-events:none;animation:gota .85s cubic-bezier(.15,.7,.4,1) forwards}@keyframes gota{to{transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(.3);opacity:0}}
+.pts.bate{animation:bate .4s}@keyframes bate{40%{transform:scale(1.5)}}
+.hx{background-image:linear-gradient(150deg,rgba(255,255,255,.2),transparent 48%)}
+.hx.r{animation:pulsa 2.200s ease-in-out infinite}@keyframes pulsa{50%{filter:brightness(1.220)}}
+.hx .pano{animation:pano 1.800s ease-in-out infinite alternate;transform-origin:7px 8px}@keyframes pano{from{transform:skewY(-5deg)}to{transform:skewY(6deg) scaleX(.93)}}
+.hx.novo{animation:novo 1s .5s cubic-bezier(.3,1.400,.5,1) backwards}@keyframes novo{0%{transform:rotateY(180deg) scale(.6);filter:brightness(.5)}60%{transform:rotateY(0) scale(1.350);filter:brightness(1.200)}100%{transform:none}}
+.linhas>div{animation:chega .4s backwards;animation-delay:calc(var(--i)*.16s + .5s)}@keyframes chega{from{transform:translateX(-24px);opacity:0}}
+.subida{padding-top:16px}
+.rotulo{font-size:14px;font-weight:700;color:var(--agua2)}
+.altura{display:flex;align-items:center;gap:14px;margin-top:8px}
+.altura .t{font-size:36px;white-space:nowrap;flex:none}
+.altura span{font-size:14px;line-height:1.35;color:var(--agua2)}
+.altura span b{display:block;font-size:16px;color:var(--espuma)}
+.lema{text-align:center;font-weight:700;font-size:16px;margin-bottom:10px}
+.barra{background:linear-gradient(transparent,var(--mata) 34%);padding-top:44px}
+.topo{padding-top:22px}
+.trilha{transform:rotate(-5deg);transform-origin:0 100%;margin-left:14px}
+.fimt{position:absolute;right:-8px;bottom:8px;width:26px;height:26px;transform:rotate(5deg);transform-origin:50% 100%}
+.fimt svg{display:block;width:100%;height:100%}
+.placa{text-align:right;min-width:62px}
+.altm{font-size:13px;font-weight:700;white-space:nowrap}.altm.bate{animation:bate .4s}
+.folha .mesmo{font-weight:700}
+.fim .onde{font-size:18px;font-weight:700;margin-bottom:6px}
+.fim .seco{font-weight:700;color:var(--agua)}
+.pico{position:relative;height:100dvh;min-height:540px;overflow:hidden;background:var(--c1)}
+.pico{animation:abre .5s}@keyframes abre{from{opacity:0}}
+.painel{position:absolute;left:0;right:0;bottom:0;z-index:2;background:var(--mata);border-radius:24px 24px 0 0;padding:20px 0 22px;box-shadow:0 -8px 24px rgba(5,30,23,.3)}
+.painel .t{font-size:30px}.painel p{font-size:17px;margin-top:6px}.painel .sub{font-size:15px;color:var(--agua2)}.painel .bt{margin-top:16px}
+.painel .col>*{animation:chega2 .5s backwards}@keyframes chega2{from{transform:translateY(14px);opacity:0}}
+.pico[data-e=b] .painel{animation:some 3s cubic-bezier(.4,0,.2,1)}@keyframes some{0%,100%{transform:none}14%,60%{transform:translateY(106%)}}
+.pico[data-e=b] .painel .col>*{animation-delay:2.300s}.pico[data-e=b] .painel .col>.bt{animation-delay:2.600s}
+.jogo{overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- o jogo de verdade (jogo.js) ---------- */
+[hidden]{display:none!important}
+[tabindex="-1"]:focus{outline:0}
+.rede{padding:8px 16px;font-size:14px;line-height:1.35;text-align:center;background:#06231a;color:var(--agua2)}
+.aviso{padding:26px 16px}
+.aviso h2{font-size:28px;margin-bottom:8px}
+.aviso .bt{margin-top:20px}
+.rotulo.terr{margin-top:20px}
+.hx .num{font-weight:700;font-size:14px;color:var(--ink)}
+.hx .sinal{font-size:27px}
+.lema.sub{font-weight:400;font-size:15px;line-height:1.4;color:var(--agua2);margin-top:-6px}
+.info .bt{margin-top:12px;min-height:48px;font-size:19px;background:var(--agua);color:var(--ink);box-shadow:0 5px 0 #3c9c98}
+.info .bt:active{box-shadow:0 1px 0 #3c9c98}
+.cena.baixa{height:236px;min-height:0}
+.linhas i{font-style:normal}
+/* carta */
+.tipo h2{font-size:26px}
+.dica{font-size:15px}
+.carta .fonte{margin-top:10px}
+.nota{min-height:24px;margin-bottom:8px;text-align:center;font-weight:700}
+.nota.nao{text-align:left;font-weight:400;background:#ffd9cd;color:var(--ink);border-radius:14px;padding:10px 14px;margin-bottom:12px}
+.nota.nao span{display:block}
+.nota.nao span+span{margin-top:4px}
+.nota .mesmo{font-weight:700}
+.sobre{margin-top:12px}
+.erros{font-size:15px;margin-bottom:12px}
+/* o enunciado vem em HTML do cartas.json: parágrafos, listas, sublinhado e tabela */
+.enun{white-space:normal;overflow-wrap:anywhere}
+.enun p,.enun ul,.enun ol,.enun blockquote{margin:0 0 .7em}
+.enun>:last-child{margin-bottom:0}
+.enun ul,.enun ol{padding-left:1.3em}
+.enun blockquote{padding-left:12px;border-left:3px solid currentColor}
+.enun img{max-width:100%;height:auto}
+.rolar{overflow-x:auto;margin:0 0 .7em;-webkit-overflow-scrolling:touch}
+.rolar:focus-visible{outline:3px solid var(--ouro);outline-offset:2px}
+.rolar table{border-collapse:collapse;font-size:15px;line-height:1.35}
+.rolar th,.rolar td{border:1px solid currentColor;padding:5px 9px;text-align:left;vertical-align:top}
+.alt span{flex:1;overflow-wrap:anywhere}
+.alt p{margin:0}
+.alt:disabled,.lado:disabled,.pt:disabled{cursor:default}
+/* a folha da reação: o texto rola dentro dela e o botão fica sempre à mão */
+.folha{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}
+.folha .txt{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+.folha .resp{margin:8px 0}
+.folha .resp p{display:inline}
+.folha .bt{flex:none}
+#pe{scroll-margin-bottom:22px}
+.enun pre{margin:0 0 .7em;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:16px;background:rgba(127,127,127,.14);border-radius:10px;padding:10px 12px}
+.enun strong,.alt strong{font-weight:700}
+/* o quati anda na trilha conforme as cartas passam */
+.trilha .quati{position:absolute}
+/* na regra, o botão de baixo fica sempre à mão, mesmo com a carta mais alta que a tela */
+.pe-fixo{position:sticky;bottom:0;z-index:2;margin:0 -16px -22px;padding:12px 16px 22px;background:linear-gradient(transparent,var(--fundo) 14px)}
+.rolar table{overflow-wrap:normal;word-break:normal;hyphens:none}
+/* navegador sem a unidade dvh usa vh */
+@supports not (height:100dvh){.jogo{min-height:100vh}.pico{height:100vh}}
+/* frente aberta: um pingo dourado no alto do território */
+.hx{position:relative}
+.hx.frente::after{content:"";position:absolute;left:50%;top:6px;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--ouro);box-shadow:0 0 0 1.5px var(--ink)}
+.conta i.pingo{width:9px;height:9px;margin:0 4px;clip-path:none;border-radius:50%;background:var(--ouro)}
+.fim .bt{position:sticky;bottom:18px;z-index:2}
+/* ---------- T17: acertos de tela ---------- */
+/* só para a leitura de tela */
+.sv{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pts b,.altm b{font-weight:inherit}
+/* a folha da reação rola com a página, para a questão continuar ao alcance; só o botão fica preso embaixo */
+.folha{position:static;display:block;max-height:none;margin:auto -16px 0;padding:20px 16px 4px;box-shadow:none}
+.folha .txt{overflow:visible}
+.folha .marcou{font-weight:700}
+.pe-folha{position:sticky;bottom:0;z-index:4;margin:0 -16px -22px;padding:10px 16px 22px;background:var(--agua2);box-shadow:0 -6px 12px -6px rgba(5,30,23,.3)}
+.folha.nao+.pe-folha{background:#ffd9cd}
+/* aposta: as duas palavras cabem numa linha desde 320 px */
+.dois{gap:10px}
+.dois .bt{font-size:clamp(17px,5.2vw,20px);padding:12px 6px}
+/* fim da rodada: o botão preso tem fundo, e as linhas não aparecem por trás dele */
+.fim .bt{position:static}
+.pe-fim{position:sticky;bottom:0;z-index:2;margin:0 -16px -26px;padding:26px 16px 20px;background:linear-gradient(transparent,var(--mata) 22px)}
+/* mapa: a barra de baixo fica opaca logo acima da frase, e o que rola por trás não se mistura com ela */
+.barra{background:linear-gradient(transparent,var(--mata) 30px);padding-top:38px}
+.info .bt.desfaz{background:none;box-shadow:inset 0 0 0 2px var(--ink);font-size:18px}
+.info .bt.desfaz:active{transform:none;box-shadow:inset 0 0 0 2px var(--ink);background:#d9efe9}
+.rede.ficou{background:var(--mata2);color:var(--espuma)}
+/* em tela de 320 px, sete territórios por fila só cabem com a folga menor */
+@media (max-width:339px){.fila{gap:1px}}
+/* cabeçalho com texto (mapa, espera, falha): o texto fica no fluxo, e a cena começa 80 px antes do fim dele. No tamanho
+   normal é o mesmo desenho; com a letra do sistema maior, o texto ganha céu próprio em vez de descer sobre a mata e
+   as quedas, e a linha do prazo quebra em vez de sair da tela */
+.cena:not(.baixa){--S:max(262px,min(46vh,380px));height:auto;min-height:0;display:flex;flex-direction:column;background:linear-gradient(var(--c1),var(--c1)) top/100% calc(100% - var(--S) + 6px) no-repeat,var(--c2)}
+.cena:not(.baixa)>svg{position:relative;inset:auto;flex:none;height:var(--S);margin-top:-80px}
+.cena:not(.baixa) .col{order:-1;z-index:1;width:100%;min-height:80px}
+.cena:not(.baixa) .voo{top:calc(100% - var(--S) + max(var(--S)*.27,100px))}
+.cena p{white-space:normal;text-wrap:balance}
+/* altitude: com número largo ou letra grande, a explicação desce para a linha de baixo em vez de sair da tela */
+.altura{flex-wrap:wrap;row-gap:6px}
+.altura span{flex:1 1 130px}
+/* palavra comprida quebra dentro do botão */
+.pt,.bt{overflow-wrap:anywhere}
+.hx{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+
+/* a trilha sobe 5 graus: quanto mais larga a tela, mais alto fica o fim dela; a folga de cima cresce junto, para o
+   quati não ser cortado no alto, nem parado na última carta nem no pulo */
+.topo{padding-top:calc(30px + (min(100vw,520px) - 320px)*.085)}
+/* na reação, o alto da carta gruda no alto da tela: o pulo do quati, os pontos e a altitude se veem com a página rolada */
+.jogo.reagiu .topo{position:sticky;top:0;z-index:5;margin:0 -16px;padding-left:16px;padding-right:16px;background:var(--fundo)}
+/* aparelho deitado (tela baixa): o painel do cume fica preso embaixo da tela, e não embaixo da cena, que é mais alta;
+   a pergunta da regra sobe para perto do alto e os dois lados do duelo ficam lado a lado, para caberem sem rolar */
+@media (max-height:539px){.painel{position:fixed;left:0;right:0;margin:0 auto;max-width:520px;padding:14px 0 16px}.painel .bt{margin-top:10px}}
+@media (max-height:480px){.meio{justify-content:flex-start;padding:10px 0 14px}.carta{min-height:0;padding:18px 22px}}
+@media (max-height:480px) and (min-width:480px){.lados{grid-template-columns:1fr 1fr;column-gap:36px}.lado{min-height:76px}}
+@media (max-height:480px){.jogo.reagiu .topo{position:static}}
+/* a vida perdida some de vez, também para quem pediu menos movimento */
+.vidas svg.sai{opacity:0}
+/* deitado, a barra do mapa fica mais baixa, para não cobrir o quati da cena */
+@media (max-height:480px){.barra{padding:20px 0 10px;background:linear-gradient(transparent,var(--mata) 20px)}.barra .bt{min-height:48px;padding:8px 18px}.barra .lema{margin-bottom:6px}}
+/* território recém-conquistado: entra de lado (a bandeira não aparece espelhada nem cinzenta antes de virar) e cresce; sem
+   filtro, que deixava rebarbas brancas na borda recortada do hexágono enquanto ele crescia */
+.hx.novo{animation:novo2 .9s .3s cubic-bezier(.3,1.4,.5,1) backwards}
+@keyframes novo2{0%{transform:rotateY(90deg) scale(.7)}60%{transform:rotateY(0) scale(1.35)}100%{transform:scale(1.14)}}
+/* o território que cresce (escolhido, em foco ou recém-conquistado) fica por cima dos vizinhos; por baixo, ele aparecia
+   pelas frestas da fila seguinte, como rebarba branca */
+.hx.on,.hx.novo,.hx:hover,.hx:focus-visible{z-index:1}
+/* duelo: em tela estreita a situação mais longa (160 letras) ainda deixa os dois lados à vista */
+.sit{font-size:clamp(22px,7vw,27px)}
+/* "Seu progresso": a cópia de segurança do jogo local, no fim do mapa, sem chamar atenção */
+.guarda{padding:22px 0 6px;border-top:1px solid rgba(185,236,232,.2)}
+.guarda h2{font:700 16px/1.3 Figtree,system-ui,sans-serif;color:var(--agua2)}
+.guarda p{font-size:14px;line-height:1.4;color:var(--agua2);margin-top:4px}
+.guarda .lembra,.guarda #g-aviso{color:var(--espuma);font-weight:700}
+.guarda #g-aviso{margin-top:10px}.guarda #g-aviso:empty{display:none}
+.gbts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.bt2{min-height:44px;padding:8px 14px;border-radius:12px;font-size:15px;font-weight:700;line-height:1.2;color:var(--espuma);box-shadow:inset 0 0 0 2px #4da898;overflow-wrap:anywhere}
+.bt2:active{background:var(--mata2)}
+.bt2.cheio{background:var(--espuma);color:var(--ink);box-shadow:none}
+#g-caixa{margin-top:12px;background:var(--mata2);border-radius:14px;padding:14px}
+#g-caixa label,#g-caixa p{display:block;font-size:15px;line-height:1.4;color:var(--espuma);margin:0 0 8px}
+#g-caixa label{font-weight:700}
+#g-caixa textarea{display:block;width:100%;min-height:96px;border:0;border-radius:10px;padding:10px;font:16px/1.35 ui-monospace,Consolas,monospace;color:var(--ink);background:var(--espuma);resize:vertical;overflow-wrap:anywhere}
+#g-caixa textarea:focus-visible{outline:3px solid var(--ouro);outline-offset:2px}

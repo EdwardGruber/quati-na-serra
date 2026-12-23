@@ -1,0 +1,45 @@
+/* cores do período e movimento do cenário */
+.cena.dia,.ceu.dia{--s1:#6aa7c0;--s2:#4f8f9c;--s3:#2f7673;--sn:#fff;--halo:#fff7c9;--c1:#7fd4ea;--c2:#e4f8f3;--m1:#2f7d64;--m2:#3d9a75;--m3:#0b3a2d;--g1:#7a5038;--g2:#4a2f20;--g3:#5e3d2a;--q1:#fff;--q2:#cdf1ee;--p1:#8fe0db;--p2:#3fa9a6;--nv:#fff;--tit:#0a2a21}
+.cena.tarde,.ceu.tarde{--s1:#c7736a;--s2:#9c5a64;--s3:#6b4459;--sn:#ffe3c4;--halo:#fff0c2;--c1:#f08a5a;--c2:#ffe2b0;--m1:#3c5f4c;--m2:#547a54;--m3:#0b2f26;--g1:#7a4432;--g2:#44261e;--g3:#5c3428;--q1:#fff3e0;--q2:#f9cfae;--p1:#f0b48e;--p2:#4b8c90;--nv:#ffeedd;--tit:#3a1408}
+.cena.noite,.ceu.noite{--s1:#1f4f6b;--s2:#173f58;--s3:#102f45;--sn:#cfe9ee;--halo:#dfeee6;--c1:#0a2036;--c2:#2b6a78;--m1:#123f3d;--m2:#1a5449;--m3:#06231a;--g1:#33302f;--g2:#1d1c1e;--g3:#2b2a2c;--q1:#d8eef4;--q2:#7fb4c2;--p1:#4c97a4;--p2:#123f52;--nv:#cfe9ee;--tit:#f3fbf8}
+/* sol de dia e de tarde, lua de noite; em tela estreita o título chega perto do Pico, e o astro desce para baixo das letras */
+.sol{fill:#fff3b8}.tarde .sol{fill:#fff0c2;transform:translateY(22px)}.lua{fill:#f3f6e4;display:none}.noite .sol{display:none}.noite .lua{display:block}
+@media (max-width:369px){.cena .astros{transform:translate(-44px,36px)}}
+/* altura da cena em vh dá fração de pixel: o desenho passa 1 px do pé, para o fundo claro da cena não aparecer como um fio */
+.cena>svg{height:calc(100% + 1px)}
+.estrelas,.vagalumes{display:none}.noite .estrelas,.noite .vagalumes{display:block}.noite .iris,.noite .nuvens{display:none}.iris{opacity:.55}.tarde .iris{opacity:.25}
+.nuvens{opacity:.85}
+/* O que se repete o tempo todo anda em passos (steps), e não a cada quadro: a água a 24 por segundo, o resto a 4, 8 ou 10.
+   Dentro de um SVG todo movimento manda repintar a área dele; em passos, a névoa, a mata e as nuvens repintam bem menos vezes. */
+.queda{fill:none;stroke:#fff;stroke-width:2.200;stroke-linecap:round;opacity:.8}
+.k0{stroke-dasharray:13 15;animation:cai0 1s steps(24) infinite}.k1{stroke-dasharray:10 13;animation:cai1 1s steps(24) infinite}.k2{stroke-dasharray:15 19;animation:cai2 1s steps(24) infinite}
+@keyframes cai0{to{stroke-dashoffset:-28}}@keyframes cai1{to{stroke-dashoffset:-23}}@keyframes cai2{to{stroke-dashoffset:-34}}
+.nuvens g{animation:vaga 26s steps(104) infinite alternate}.noite .nuvens g{animation:none}.nuvens .n2{animation-direction:alternate-reverse}@keyframes vaga{from{transform:translateX(-20px)}to{transform:translateX(20px)}}
+.nevoas ellipse{animation:nev 6s steps(48) infinite alternate}.nevoas ellipse:nth-child(2n){animation-direction:alternate-reverse}@keyframes nev{from{transform:translate(-9px,2px)}to{transform:translate(9px,-4px)}}
+.brilhos path{animation:bri 3.200s steps(32) infinite}.brilhos path:nth-child(2n){animation-delay:-1.600s}@keyframes bri{0%,100%{opacity:.15;transform:translateX(-6px)}50%{opacity:.85;transform:translateX(6px)}}
+.ramo{animation:bal 5s steps(40) infinite alternate}.ramo.f2{animation-direction:alternate-reverse}@keyframes bal{from{transform:rotate(-3deg)}to{transform:rotate(4deg)}}
+.noite .vagalumes circle{animation:vag 3s steps(30) infinite}.noite .vagalumes circle:nth-child(2n){animation-delay:-1.500s}@keyframes vag{0%,100%{opacity:0;transform:translateY(4px)}50%{opacity:1;transform:translateY(-5px)}}
+.corre{animation:cor 3.500s steps(42) infinite}@keyframes cor{to{stroke-dashoffset:-54}}
+.pano2{animation:pano2 1.600s steps(16) infinite alternate}@keyframes pano2{from{transform:skewY(-5deg)}to{transform:skewY(6deg) scaleX(.93)}}
+/* o tucano cruza o mapa abaixo do título, nunca por trás das letras */
+.voo{position:absolute;left:0;top:max(27%,100px);width:62px;transform:translate(26px,6px);animation:voo 17s linear infinite}@keyframes voo{0%{transform:translate(-90px,14px)}45%,100%{transform:translate(560px,-22px)}}
+.finca{animation:finca .55s cubic-bezier(.3,1.400,.5,1) backwards;animation-delay:var(--d)}@keyframes finca{from{transform:translateY(-34px) scaleY(.2);opacity:0}}
+.barraca .lume{display:none}.noite .barraca .lume,.tarde .barraca .lume{display:block}
+.rot{font:700 16.500px Figtree,system-ui,sans-serif;fill:#fff;paint-order:stroke;stroke:rgba(6,35,26,.6);stroke-width:3.500px;stroke-linejoin:round}
+.rot.rpv{fill:#f0b429}
+/* a cena do cume: [data-e=a] olha o caminho feito; [data-e=b] abre a névoa e mostra a serra */
+.mundo .rot{font-size:calc(16.500px/var(--k,1))}
+.mundo{position:absolute;left:0;top:0;width:100%;transform-origin:50% 0;transform:translateY(var(--y,0)) scale(var(--k,1))}[data-e=b] .mundo{transition:transform 2.800s cubic-bezier(.5,0,.2,1)}
+.mundo>svg{display:block;width:100%;height:auto;overflow:visible}
+.astro2{fill:#fff3b8}.tarde .astro2{fill:#fff0c2}.noite .astro2{fill:#f3f6e4}
+.sobe{transition:transform 3s cubic-bezier(.4,0,.2,1)}
+[data-e=a] .a0{transform:translateY(190px)}[data-e=a] .a1{transform:translateY(120px)}[data-e=a] .a2{transform:translateY(70px)}[data-e=a] .a3{transform:translateY(30px)}
+.cortina{transition:opacity 2.200s .4s,transform 3s}[data-e=b] .cortina{opacity:0;transform:translateY(-70px)}
+.prox{transition:opacity .8s 2s}[data-e=a] .prox{opacity:0;transition:none}
+[data-e=a] .sobe.nevoas ellipse,[data-e=a] .alvo .pano2{animation-play-state:paused}
+.risca{animation:risca 2.200s .35s ease-out backwards}@keyframes risca{from{stroke-dashoffset:1}}
+/* a faixa da serra: tudo dentro do SVG, o quati inclusive */
+.faixa{position:relative;margin-top:14px}
+.faixa>svg{display:block;width:100%;height:auto;overflow:visible}
+.faixa .rot{font-size:15px;stroke-width:3px}
+@media (prefers-reduced-motion:reduce){.cena *,.ceu *,.faixa *,.onda *,.voo{animation:none!important;transition:none!important}}

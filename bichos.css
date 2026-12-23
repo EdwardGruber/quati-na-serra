@@ -1,0 +1,59 @@
+/* movimento da onça e do tucano. Sem animação (prefers-reduced-motion), cada classe ainda dá uma pose inteira. */
+
+/* onça: surge (entra), ruge (boca aberta enquanto a classe estiver lá), leva (recua e fica encolhida) */
+.onca{overflow:visible}
+.onca .cabeca{transform-origin:100px 150px}
+.onca .cabeca,.onca .queixo,.onca .goela,.onca .focinho,.onca .dentes,.onca .orelha,.onca .sobr{transition:transform .18s}
+.onca .goela{transform-origin:100px 100px;transform:scaleY(0)}
+.onca .dentes{transform-origin:100px 118px;transform:translateY(0) scaleY(0)}
+.onca .olho,.onca .sobr,.onca .orelha{transform-box:fill-box;transform-origin:50% 50%}
+.onca .orelha{transform-origin:70% 90%}
+
+/* na toca o mato da frente cobre a ponta das patas: dos dedos só sobravam pontinhas soltas na borda do mato, então lá eles não se desenham */
+.toca .onca .dedos{display:none}
+
+.onca.surge{animation:on-surge 1s cubic-bezier(.2,.9,.3,1) both}
+.onca.surge .cabeca{animation:on-assenta 1s}
+@keyframes on-assenta{0%,55%{transform:translateY(0)}78%{transform:translateY(-4px)}100%{transform:translateY(0)}}
+@keyframes on-surge{0%{transform:translateY(74%);filter:brightness(.05)}55%{filter:brightness(.12)}100%{transform:none;filter:none}}
+/* a piscada cabe na entrada (1 s): depois dela a pessoa já está lendo, e nada mais se mexe */
+.onca.surge .olho{animation:on-pisca .45s .55s 1}
+@keyframes on-pisca{0%,40%,60%,100%{transform:scaleY(1)}50%{transform:scaleY(.08)}}
+
+.onca.ruge .cabeca{transform:scale(1.08) rotate(0deg);animation:on-ruge 1s}
+@keyframes on-ruge{0%{transform:scale(1) rotate(0deg)}9%{transform:scale(1.14) rotate(0deg)}22%{transform:scale(1.12) rotate(-3deg)}36%{transform:scale(1.12) rotate(3deg)}50%{transform:scale(1.12) rotate(-3deg)}64%{transform:scale(1.12) rotate(3deg)}80%{transform:scale(1.1) rotate(-1.5deg)}100%{transform:scale(1.08) rotate(0deg)}}
+.onca.ruge .queixo{transform:translateY(18px);animation:on-queixo 1s}
+@keyframes on-queixo{0%{transform:translateY(0)}10%{transform:translateY(21px)}22%{transform:translateY(18px)}40%{transform:translateY(19.5px)}58%{transform:translateY(17.5px)}76%{transform:translateY(19px)}100%{transform:translateY(18px)}}
+.onca.ruge .goela{transform:scaleY(1);animation:on-goela 1s}
+@keyframes on-goela{0%{transform:scaleY(0)}10%,100%{transform:scaleY(1)}}
+.onca.ruge .focinho{transform:translateY(-5px);animation:on-focinho 1s}
+@keyframes on-focinho{0%{transform:translateY(0)}10%{transform:translateY(-6.5px)}22%,100%{transform:translateY(-5px)}}
+.onca.ruge .dentes{transform:translateY(-5px) scaleY(1);animation:on-dentes 1s}
+@keyframes on-dentes{0%{transform:translateY(0) scaleY(0)}10%{transform:translateY(-6.5px) scaleY(1)}22%,100%{transform:translateY(-5px) scaleY(1)}}
+.onca.ruge .sobr{transform:rotate(7deg) translateY(1.5px)}
+
+.onca.leva{transform:translateY(4%);animation:on-recua .6s cubic-bezier(.3,.6,.4,1)}
+@keyframes on-recua{0%{transform:translateY(0)}30%{transform:translateY(7%)}100%{transform:translateY(4%)}}
+.onca.leva .cabeca{transform:translate(0,5px) rotate(0deg);animation:on-leva .6s}
+@keyframes on-leva{0%{transform:translate(0,0) rotate(0deg)}30%{transform:translate(12px,9px) rotate(9deg)}60%{transform:translate(-5px,6px) rotate(-4deg)}100%{transform:translate(0,5px) rotate(0deg)}}
+.onca.leva .orelha{transform:translate(-5px,10px) rotate(-22deg)}
+.onca.leva .sobr{transform:rotate(-28deg)}
+.onca.leva .olho{animation:on-aperta .6s}
+@keyframes on-aperta{0%,72%,100%{transform:scaleY(1)}20%,48%{transform:scaleY(.1)}}
+
+/* tucano: pousado, asa fechada e pés à mostra; dentro de .voo, a asa bate presa ao ombro, de erguida até deitada sobre o dorso */
+.tucano{overflow:visible}
+.tucano .asa,.tucano .asa2{transform-origin:45px 30px}
+.tucano .asa2{visibility:hidden}
+.voo .pe{visibility:hidden}
+.voo .asa{transform:rotate(54deg) scale(1.25);animation:tu-asa .34s ease-in-out infinite alternate}
+.voo .asa2{visibility:visible;transform:rotate(66deg) scale(1.15);animation:tu-asa2 .34s ease-in-out infinite alternate}
+@keyframes tu-asa{from{transform:rotate(58deg) scale(1.25)}to{transform:rotate(0deg) scale(1.25)}}
+@keyframes tu-asa2{from{transform:rotate(68deg) scale(1.15)}to{transform:rotate(10deg) scale(1.15)}}
+/* TV.tucano('pousa'): chega batendo a asa e fecha */
+.tucano.pousa .asa{animation:tu-pousa .7s ease-in-out}
+/* a etiqueta da carta dourada corta o que passa da borda dela: vindo de cima, o tucano aparecia fatiado no canto.
+   Ele entra de lado, na altura do poleiro, de trás da borda esquerda. */
+.ouro .tucano.pousa{animation:tu-entra .7s cubic-bezier(.2,.8,.3,1)}
+@keyframes tu-entra{from{transform:translateX(-64px)}}
+@keyframes tu-pousa{0%{transform:rotate(58deg) scale(1.25)}22%{transform:rotate(2deg) scale(1.25)}44%{transform:rotate(54deg) scale(1.2)}66%{transform:rotate(2deg) scale(1.12)}84%{transform:rotate(34deg) scale(1.03)}100%{transform:rotate(0deg) scale(1)}}
