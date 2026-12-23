@@ -64,13 +64,14 @@ ${corpo(inf,142,184)}${fios([[inf,142,184,1]])}
 <g class="nevoas"><ellipse cx="96" cy="184" rx="78" ry="17" fill="url(#${u}n)"/><ellipse cx="208" cy="186" rx="76" ry="24" fill="url(#${u}n)"/><ellipse cx="306" cy="184" rx="78" ry="17" fill="url(#${u}n)"/></g>
 <ellipse cx="208" cy="160" rx="44" ry="20" fill="url(#${u}n)" opacity=".5"/><ellipse cx="-46" cy="184" rx="66" ry="15" fill="url(#${u}n)"/><ellipse cx="448" cy="184" rx="66" ry="15" fill="url(#${u}n)"/>
 <path d="M204 232c0-18 12-28 36-29q26-5 52 0c22 1 34 11 36 29z" style="fill:var(--g2)"/><path d="M222 212q20-8 44-6" style="stroke:var(--g3)" stroke-width="3" fill="none" stroke-linecap="round"/>
-${extra}${poe(TV.quati(comQuati),268.5,205,96.7,.48,.951)}
-<g style="fill:var(--m3)">${samambaia(72,236,1.15,'ramo f1')}${samambaia(110,240,.8,'ramo f2')}${samambaia(336,238,.9,'ramo f2')}${samambaia(26,236,1.2,'ramo f2')}${samambaia(378,236,1.2,'ramo f1')}${samambaia(-48,238,1.2,'')}${samambaia(452,238,1.2,'')}</g>
+${extra}<g class="salto">${poe(TV.quati(comQuati),268.5,205,96.7,.48,.951)}</g>
+<g style="fill:var(--m3)"><path d="M-100 222H96V232H-100zM352 222H500V232H352z"/>${samambaia(72,236,1.15,'ramo f1')}${samambaia(110,240,.8,'ramo f2')}${samambaia(336,238,.9,'ramo f2')}${samambaia(26,236,1.2,'ramo f2')}${samambaia(378,236,1.2,'ramo f1')}${samambaia(-48,238,1.2,'')}${samambaia(452,238,1.2,'')}</g>
 <g class="vagalumes" fill="#f6f29a">${bolas([[86,170,1.9],[120,196,1.9],[156,150,1.9],[240,120,1.9],[318,176,1.9]])}</g></svg></svg>`;
 }
 const onda=(de,para)=>`<svg class="onda" viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><rect width="400" height="26" fill="${para}"/><path d="M0 0h400v8q-50 12-100 0t-100 0-100 0T0 8z" fill="${de}"/><path d="M0 12q50 12 100 0t100 0 100 0 100 0" fill="none" stroke="#6fd3cf" stroke-width="7"/><path class="corre" d="M-80 12q50 12 100 0t100 0 100 0 100 0 100 0" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="14 40" stroke-linecap="round"/></svg>`;
 
-const mastro=(x,y,h=28,cls='',cor='#c8452a',d=0)=>`<g class="finca ${cls}" style="--d:${d}s;transform-origin:${x}px ${y}px"><path d="M${x} ${y}v${-h}" stroke="#0a2a21" stroke-width="3" stroke-linecap="round"/><path d="M${x} ${y}v${-h}" stroke="#fff" stroke-width="1" stroke-linecap="round" opacity=".5"/><path class="pano2" style="transform-origin:${x}px ${y-h+7}px" d="M${x+1} ${y-h}c7 4 12-2 20 3c-7 4-12 2-20 11z" fill="${cor}"/></g>`;
+/* `grande`: o pano do Pico da Prova, maior e com contorno, para o dourado se ver de longe */
+const mastro=(x,y,h=28,cls='',cor='#c8452a',d=0,grande=false)=>`<g class="finca ${cls}" style="--d:${d}s;transform-origin:${x}px ${y}px"><path d="M${x} ${y}v${-h}" stroke="#0a2a21" stroke-width="3" stroke-linecap="round"/><path d="M${x} ${y}v${-h}" stroke="#fff" stroke-width="1" stroke-linecap="round" opacity=".5"/><path class="pano2" style="transform-origin:${x}px ${y-h+7}px" d="M${x+1} ${y-h}${grande?'c11 6 19-3 32 5c-11 6-19 3-32 17z':'c7 4 12-2 20 3c-7 4-12 2-20 11z'}" fill="${cor}"${grande?' stroke="#825018" stroke-width="1.500" stroke-linejoin="round"':''}/></g>`;
 /* marco de pedras, para o trecho da trilha que ainda não tem cume anterior */
 const marco=(x,y)=>`<g fill="#e3dccb" stroke="#0a2a21" stroke-opacity=".45" stroke-width="1.2"><ellipse cx="${x}" cy="${y-4}" rx="10" ry="5.5"/><ellipse cx="${x+1.5}" cy="${y-12}" rx="7" ry="4.5"/><ellipse cx="${x-.5}" cy="${y-19}" rx="4.5" ry="3.5"/></g>`;
 /* o clarão da lanterna é recortado pelo pano da barraca: sem isso, o disco passava do chão e da lona */
@@ -86,7 +87,11 @@ const miniCat=(x,y,s=1,lado='m1')=>`<g transform="translate(${x} ${y}) scale(${s
 
 /* fim de rodada: a parede de perto, o cume logo acima e as Cataratas lá embaixo.
    O desenho tem 520 de largura para a altura mandar sempre: tela larga vê mais dos lados, e o cume nunca é cortado. */
-function parede(per,modo='escala'){
+/* A face que o quati sobe é uma reta, de (204,222) a (260,64). O lugar dele nela vai de 0 (o cume anterior, embaixo) a 1
+   (logo abaixo do próximo); a mão de cima fica sobre a reta, e a bandeira do cume, à direita, nunca é coberta. */
+const QS=.52,FACE=[[223.8,166],[255,78]];
+const paredeLugar=f=>{f=Math.min(1,Math.max(0,+f||0));return `translate(${n(FACE[0][0]+(FACE[1][0]-FACE[0][0])*f-QS*107.6)}px,${n(FACE[0][1]+(FACE[1][1]-FACE[0][1])*f-QS*51.9)}px)`};
+function parede(per,modo='escala',f=.5){
   const u='p'+(++uid);
   return `<svg viewBox="-60 0 520 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>
 <linearGradient id="${u}s" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color:var(--c1)"/><stop offset=".8" style="stop-color:var(--c2)"/></linearGradient>
@@ -101,16 +106,17 @@ ${nevoa(u)}</defs>
 <path style="fill:var(--m1)" d="${mata(-66,290,190,232,15,22)}"/>
 ${miniCat(42,178,.58)}
 <g class="nevoas"><ellipse cx="92" cy="212" rx="62" ry="9" fill="url(#${u}n)"/><ellipse cx="178" cy="208" rx="60" ry="12" fill="url(#${u}n)"/></g>
-<path d="M92 240L150 196 176 200 214 152 228 154 260 64 274 58 290 40 304 44 320 64 338 60 372 104 410 118 470 148V240Z" fill="url(#${u}g)"/>
-<path d="M260 64L274 58 290 40 296 66 274 116 252 170 228 154Z" fill="#fff" opacity=".1"/><path d="M304 44L320 64 338 60 372 104 410 118 470 148V240H330Z" fill="#000" opacity=".14"/>
-<path style="stroke:var(--g3)" stroke-width="3" stroke-linecap="round" opacity=".8" fill="none" d="M300 84h24M310 120h34M270 156h20M320 176h40M236 198h30M356 140h26M190 216h36M300 216h22M420 170h26"/>
+<path d="M92 240L150 214 204 222 260 64 274 58 290 40 304 44 320 64 338 60 372 104 410 118 470 148V240Z" fill="url(#${u}g)"/>
+<path d="M260 64L274 58 290 40 296 66 262 150 232 218 204 222Z" fill="#fff" opacity=".1"/><path d="M304 44L320 64 338 60 372 104 410 118 470 148V240H330Z" fill="#000" opacity=".14"/>
+<path style="stroke:var(--g3)" stroke-width="3" stroke-linecap="round" opacity=".8" fill="none" d="M300 84h24M310 120h34M270 156h20M320 176h40M246 198h24M356 140h26M300 216h22M420 170h26"/>
 <g style="stroke:var(--tit)"><path d="M291 41v-27" stroke-width="3" stroke-linecap="round"/><path d="M292 14l19 6-19 7z" fill="none" stroke-width="2" stroke-dasharray="3 3"/></g>
 ${modo==='acampa'?`<path d="M90 240L113 201Q115 197.500 121 197.500H251Q257 197.500 260 201L282 240Z" style="fill:var(--g2)"/><path d="M122 199.500H250" fill="none" style="stroke:var(--g3)" stroke-width="3" stroke-linecap="round"/><g transform="translate(126 161) scale(.84)">${barraca(u)}</g>${poe(TV.quati('olha fixo'),219,198.500,66,.48,.951)}`
-:`<g transform="translate(163 74) rotate(8 70 88) scale(.72)">${TV.quatiEscala().replace('<svg','<svg width="140" height="176"')}</g>`}
+:`<g class="sobe-q" style="transform:${paredeLugar(f)}"><g transform="scale(${QS}) rotate(8 70 88)">${TV.quatiEscala().replace('<svg','<svg width="140" height="176"')}</g></g>`}
 <g class="vagalumes" fill="#f6f29a">${bolas([[60,170,1.9],[120,150,1.9],[200,120,1.9]])}</g></svg>`;
 }
 
-/* a faixa da serra no mapa: oito cumes, do mais baixo ao mais alto, e o quati onde você está.
+/* a faixa da serra no mapa: oito cumes, do mais baixo ao mais alto, e um pino com a cara do quati onde você está
+   (o quati inteiro é o da cena de cima: um por tela).
    Até o Pico da Prova, são os oito do jogo. Depois dele, a janela anda: o Pico fica para trás, com a bandeira dourada,
    e aparecem os cumes sem nome, com o próximo sempre no sétimo lugar e mais serra no fundo.
    Os nomes ficam numa linha própria, embaixo, onde o quati e as bandeiras nunca chegam. */
@@ -126,9 +132,9 @@ function faixa(ALT){
   const [p0,p1,g]=ps<1?[P[1],T[1],f]:f<.3?[T[ps],S(ps),f/.3]:[S(ps),T[ns],(f-.3)/.7];
   const qx=p0[0]+(p1[0]-p0[0])*g,qy=p0[1]+(p1[1]-p0[1])*g,L=A=>A.map(p=>n(p[0])+' '+n(p[1])).join('L');
   const feito=P.filter(p=>p[0]<qx).concat([[qx,qy]]),resto=[[qx,qy]].concat(P.filter(p=>p[0]>qx));
-  const ganho=i=>off+i<nx,VERDE=['#3f9a80','#368c74','#2f8069','#29745f','#246a57','#1f604f','#1b5848','#185042'];
+  const ganho=i=>off+i<nx,VERDE=['#3f9a80','#3a9179','#368a73','#32836d','#2f7d68','#2c7763','#29715e','#266b59'];
   const monte=i=>{const [x,y]=T[i],hb=15+(B-y)*.3;return `<path d="M${n(x-hb)} ${B}L${n(x)} ${n(y)}L${n(x+hb)} ${B}Z" fill="${ganho(i)?'#b9ece8':VERDE[Math.min(i,8)-1]}"/><path d="M${n(x)} ${n(y)}L${n(x+hb)} ${B}H${n(x+hb*.25)}Z" fill="#000" opacity=".13"/>${i>4?`<path d="M${n(x)} ${n(y)}l5 15-4-3-2 6-3-6-3 3z" fill="#fff" opacity="${ganho(i)?1:.8}"/>`:''}`};
-  const alto=x=>Math.abs(x-qx)<17?31:13;   // a bandeira do cume em que o quati está sobe acima da cabeça dele
+  const alto=x=>Math.abs(x-qx)<15?44:13;   // a bandeira do cume em que o pino está sobe acima dele
   const band=i=>{const [x,y]=T[i];return off+i===N?`<path d="M${n(x)} ${n(y)}v-30" stroke="#f3fbf8" stroke-width="2" stroke-linecap="round"/><path class="pano2" style="transform-origin:${n(x)}px ${n(y-26)}px" d="M${n(x+1)} ${n(y-30)}l13 4.500-13 5z" fill="#f0b429"/>`
     :ganho(i)?`<path d="M${n(x)} ${n(y)}v${-alto(x)}" stroke="#f3fbf8" stroke-width="2" stroke-linecap="round"/><path d="M${n(x+1)} ${n(y-alto(x))}l10 3.500-10 4z" fill="#c8452a"/>`:''};
   /* a linha dos nomes: o próximo cume e a Prova, afastados um do outro quando os cumes são vizinhos */
@@ -149,7 +155,7 @@ ${Array.from({length:N},(_,i)=>monte(N-i)).join('')}
 <path d="M${L(resto)}" fill="none" stroke="#f3fbf8" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round" opacity=".75"/>
 <path d="M${L(feito)}" fill="none" stroke="#c8452a" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/>
 ${Array.from({length:N},(_,i)=>band(i+1)).join('')}
-${poe(TV.quati('respira'),qx,qy,42,.47,.95)}
+<g transform="translate(${n(qx)} ${n(qy)})"><path d="M0 0C-3.500-7-12.500-10.500-12.500-20.500A12.500 12.500 0 1 1 12.500-20.500C12.500-10.500 3.500-7 0 0Z" fill="#f3fbf8" stroke="#0a2a21" stroke-width="2" stroke-linejoin="round"/>${TV.quatiCara().replace('<svg','<svg x="-10.200" y="-29" width="21.600" height="16.200"')}</g>
 ${nomes}</svg></div>`;
 }
 
@@ -163,6 +169,8 @@ const dentro=(x,y,P)=>{let d=false;for(let i=0,j=P.length-1;i<P.length;j=i++){co
 function mundo(c){
   const u='w'+(++uid),ult=c.alt>=PICO(),px=cume(seguinte(c.alt)),k=seguinte(c.alt-.5);
   const ant=[k-1,k-2].map(j=>j>0?cume(j):null);   // os dois cumes anteriores, do mais perto ao mais longe
+  /* cada cume parece mais alto que o anterior: do 4º em diante, neve no alto da pedra; do 6º, nuvens abaixo do topo; no Pico, a bandeira é dourada */
+  const num=seguinte(c.alt-.5),nuvem=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><ellipse rx="46" ry="11"/><ellipse cx="-18" cy="-9" rx="20" ry="13"/><ellipse cx="12" cy="-12" rx="24" ry="16"/></g>`;
   /* o sol ou a lua fica atrás do Pico da Prova. No Pico e depois dele, a serra sem nome ocupa esse lugar e é meio transparente:
      o astro vai para o céu livre, à esquerda, e o clarão dele é recortado pela serra, para nada aparecer através da montanha */
   const GIG='M'+GIGANTE.map(p=>p.join(' ')).join('L')+'Z',[ax,ay]=ult?[62,124]:[246,112];
@@ -202,6 +210,8 @@ ${ult||px.alt>=PICO()?'':`<g class="prox"><path d="M276 548C290 536 286 500 292 
 <path d="M146 ${CY}L130 556 110 596 84 606 50 666 26 678 -10 724 -90 800V870L70 700 120 640 176 580 206 ${CY}Z" fill="#fff" opacity=".1"/>
 <path d="M286 ${CY}L302 562 324 574 352 630 374 642 410 700 490 800V${MH}H300L286 700 300 640 262 580Z" fill="#000" opacity=".14"/>
 <path style="stroke:var(--g3)" stroke-width="3.500" stroke-linecap="round" opacity=".8" fill="none" d="M170 556h30M236 574h36M120 630h30M300 618h26M196 660h44M70 706h36M320 690h40M150 716h30M258 740h34"/>
+${num>=4?`<path style="fill:var(--sn)" d="M146 ${CY}H286L302 562 292 557 284 572 270 560 256 578 240 562 224 576 208 560 192 574 176 558 160 572 142 552 130 556Z"/><path d="M286 ${CY}L302 562 292 557 284 572 270 560 262 568 262 ${CY}Z" fill="#000" opacity=".08"/>`:''}
+${num>=6?`<g class="nuv" style="fill:var(--nv)">${nuvem(60,668,1.1)}${nuvem(352,700,1.2)}${nuvem(338,618,.7)}${nuvem(-20,752,1)}${nuvem(300,772,.9)}</g>`:''}
 <path style="fill:var(--m1)" d="M-90 832L-10 812 30 790 70 776 114 768 150 786 190 816 250 866 -90 910Z"/><g style="fill:var(--m1)">${bolas([[-60,822,15],[-24,812,14],[20,796,14],[52,784,13],[86,774,12],[130,776,13],[160,796,12],[192,822,12]])}</g>
 <path style="fill:var(--m2)" d="M490 892L410 872 360 850 320 838 292 834 262 846 220 872 160 912 490 940Z"/><g style="fill:var(--m2)">${bolas([[466,884,15],[428,874,14],[390,862,14],[352,848,13],[318,838,12],[276,842,12],[244,860,12],[210,882,12]])}</g>
 <path style="fill:var(--m3)" d="${mata(-96,496,898,MH+620,18,32)}"/>${miniCat(104,896,1.06,'m3')}<path style="fill:var(--m3)" d="${mata(-96,496,961,MH+620,18,32)}"/>
@@ -209,9 +219,9 @@ ${ult||px.alt>=PICO()?'':`<g class="prox"><path d="M276 548C290 536 286 500 292 
 ${passado(ant[1],292,836,.5,318,828,'start')}
 ${passado(ant[0],114,770,1.1,102,758,'end')}
 ${rot(150,888,'Cataratas, 0 m','middle')}
-${mastro(264,CY+2,112,'topo','#c8452a',2)}
+${mastro(264,CY+2,112,'topo',c.alt===PICO()?'#f0b429':'#c8452a',2,c.alt===PICO())}
 <g transform="translate(102 ${CY-171})">${TV.quatiCume('tras').replace('<svg','<svg width="150" height="176"')}</g>
 <g class="vagalumes" fill="#f6f29a">${bolas([[60,800,2.2],[330,820,2.2],[120,860,2.2]])}</g></svg>`;
 }
-Object.assign(TV,{periodo,cena,parede,faixa,mundo,onda,mil,mt});
+Object.assign(TV,{periodo,cena,parede,paredeLugar,faixa,mundo,onda,mil,mt});
 })();

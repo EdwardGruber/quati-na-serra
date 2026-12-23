@@ -73,5 +73,7 @@ ${rolo(45,81,56,14,58,88)}
 <circle cx="94" cy="113" r="8" fill="none" stroke="${CORDA}" stroke-width="3.5"/><circle cx="94" cy="113" r="4" fill="none" stroke="#c9ab80" stroke-width="2"/>
 <g class="lenco"><path d="M77 75C88 69 97 74 108 67C105 80 92 84 78 82Z" fill="${LENCO}"/><path d="M77 79C86 82 92 91 103 91C94 98 82 94 75 84Z" fill="${LENCO2}"/></g>
 <rect x="70" y="74" width="10" height="10" rx="4" fill="${LENCO2}"/></svg>`;
-Object.assign(TV,{quati,quatiEscala,quatiCume});
+/* só a cara, de perfil: para o pino que marca o lugar na faixa da serra */
+const quatiCara=()=>`<svg class="quati fixo" viewBox="84 21 72 54" aria-hidden="true">${CAB}</svg>`;
+Object.assign(TV,{quati,quatiEscala,quatiCume,quatiCara});
 })();

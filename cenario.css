@@ -38,7 +38,15 @@
 .prox{transition:opacity .8s 2s}[data-e=a] .prox{opacity:0;transition:none}
 [data-e=a] .sobe.nevoas ellipse,[data-e=a] .alvo .pano2{animation-play-state:paused}
 .risca{animation:risca 2.200s .35s ease-out backwards}@keyframes risca{from{stroke-dashoffset:1}}
-/* a faixa da serra: tudo dentro do SVG, o quati inclusive */
+/* fim da rodada: o quati sobe a parede de onde estava até onde chegou */
+.sobe-q{transition:transform .8s cubic-bezier(.4,0,.3,1)}
+/* o quati da cena do mapa pula quando tocado (o pulo é do grupo: o desenho de dentro só troca de cara) */
+.salto{transform-box:fill-box;transform-origin:50% 100%}
+.toca-quati .salto{cursor:pointer}
+.salto.pula{animation:pulo .42s ease-out 3}
+.salto .quati.feliz{animation:none}
+.nuv{opacity:.92}
+/* a faixa da serra: tudo dentro do SVG, o pino inclusive */
 .faixa{position:relative;margin-top:14px}
 .faixa>svg{display:block;width:100%;height:auto;overflow:visible}
 .faixa .rot{font-size:15px;stroke-width:3px}

@@ -41,6 +41,13 @@
 .onca.leva .olho{animation:on-aperta .6s}
 @keyframes on-aperta{0%,72%,100%{transform:scaleY(1)}20%,48%{transform:scaleY(.1)}}
 
+/* cai: a última vida se foi. Ela some atrás do mato da toca e fica lá (sem animação, já aparece escondida) */
+.onca.cai{transform:translateY(104%);animation:on-cai .7s cubic-bezier(.5,0,.9,.5)}
+@keyframes on-cai{0%{transform:translateY(0)}20%{transform:translateY(-5%)}100%{transform:translateY(104%)}}
+.onca.cai .orelha{transform:translate(-5px,10px) rotate(-22deg)}
+.onca.cai .sobr{transform:rotate(-28deg)}
+.onca.cai .olho{transform:scaleY(.1)}
+
 /* tucano: pousado, asa fechada e pés à mostra; dentro de .voo, a asa bate presa ao ombro, de erguida até deitada sobre o dorso */
 .tucano{overflow:visible}
 .tucano .asa,.tucano .asa2{transform-origin:45px 30px}
