@@ -17,6 +17,11 @@
 //   As erradas de antes do jogo continuam esperando a frente. Sem isso, a uma rodada por dia, o erro novo do Tec levava
 //   semanas para aparecer, ou não aparecia até a prova.
 // - territorio devolve também `atrasadas` (vencidas antes de hoje); `vencidas` inclui as que vencem hoje.
+// - Depois da avaliação externa (2026-12-23; PLANO.md, última seção): responder(...) devolve também `motivo` ('fim',
+//   'pronta' ou 'lotada') quando a carta não volta mais; lembrar em parte ou acertar na dúvida deixa a carta no nível 2,
+//   no máximo, e a traz de volta em 3 dias (1 dia no nível 0); a lotação da reta final é capacidade(geral, estados, hoje),
+//   de 10 a 30, e por isso o `ctx` e o reconciliar recebem `geral`; duracao(itens, cartas) estima a rodada em segundos;
+//   a questão com `dic` (do gerador) evita a rodada em que está a regra ou o duelo que entrega a resposta dela.
 // - Estado estragado (vindo do banco com `q` que não é dia ou `u` que não é data) não lança erro: o `q` vale como
 //   "não volta mais" e o `u` como "sem resposta". Um dado ruim não pode impedir o jogo de abrir.
 (() => {
@@ -26,7 +31,13 @@ const TV = globalThis.TV ??= {};
 const PROVA = '2027-02-28', ULTIMO = '2027-02-27', RETA = '2027-02-14';
 const INTERVALO = [1, 3, 7, 14, 21], FIRME = 3, RODADAS_DIA = 3, METROS = 10;
 const TAMANHO = 10, VAGAS = { regra: 3, duelo: 4, aposta: 2, chefao: 1 };
-const FRENTES = 3, FRENTE_POR_CARTA = true, TETO_RETA = 30;
+const FRENTES = 3, FRENTE_POR_CARTA = true;
+// Reta final: a lotação de cada dia é o que a pessoa mostrou que joga: 10 cartas vezes a média de rodadas por dia dos
+// 14 dias anteriores, entre 10 e 30. Sem história, 10 (uma rodada por dia).
+const TETO_RETA = 30, PISO_RETA = 10, JANELA_RETA = 14;
+// Lembrar em parte ou acertar na dúvida: a carta deixa de ser firme (nível 2, no máximo) e volta em 3 dias; a de nível 0
+// (ou nova) volta em 1 dia.
+const MEIO_TETO = 2, MEIO_DIAS = 3;
 const CUMES = [2, 6, 12, 20, 28, 38, 48, 60].map((r, i) => ({ n: i + 1, alt: r * TAMANHO * METROS, nome: i < 7 ? (i + 1) + 'º cume' : 'Pico da Prova' }));
 const PICO = CUMES[7].alt, ENTRE_CUMES = 1400;
 
@@ -79,7 +90,16 @@ const vidas = (carta, estado) => Math.max(0, FIRME - (virtual(carta, estado)?.v 
 const derrubou = (antes, depois) => (antes?.v ?? 0) < FIRME && (depois?.v ?? 0) >= FIRME;
 
 // ---------- reta final: até 30 voltas marcadas por dia, de 14 a 27/02 ----------
-function agenda(ctx, fora) {
+function capacidade(geral, estados, hoje) {
+  const comeco = primeiroDia(estados, geral);
+  if (!ehDia(hoje) || comeco == null) return PISO_RETA;
+  const n = Math.min(JANELA_RETA, entre(comeco, hoje));
+  if (n <= 0) return PISO_RETA;
+  let rodadas = 0;
+  for (let i = 1; i <= n; i++) rodadas += Math.max(0, +geral?.dias?.[soma(hoje, -i)] || 0);
+  return Math.min(TETO_RETA, Math.max(PISO_RETA, Math.round(TAMANHO * rodadas / n)));
+}
+function agenda(ctx, fora, hoje) {
   const estados = ctx?.estados ?? {}, temaDe = new Map(), pesoDe = new Map();
   for (const c of ctx?.cartas ?? []) temaDe.set(c.id, c.tema);
   for (const t of ctx?.temas ?? []) pesoDe.set(t.id, +t.peso || 0);
@@ -92,14 +112,14 @@ function agenda(ctx, fora) {
     if (!dias.has(e.q)) dias.set(e.q, []);
     dias.get(e.q).push({ id, v: e.v | 0, f: e.f | 0, peso: peso(id), q: e.q });
   }
-  return { dias, peso };
+  return { dias, peso, teto: ctx?.teto ?? capacidade(ctx?.geral, estados, hoje ?? ctx?.hoje) };
 }
 // Quem cede a vaga primeiro: sem falsa segurança, mais firme, de tema que menos cai. Negativo: `a` cede antes de `b`.
 const cmpCede = (a, b) => (a.f > 0) - (b.f > 0) || b.v - a.v || a.peso - b.peso;
 const cmpCedeId = (a, b) => cmpCede(a, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const quemCede = lista => (lista ?? []).reduce((m, x) => (m == null || cmpCedeId(x, m) < 0 ? x : m), null);
 const lotacao = (ag, d) => ag.dias.get(d)?.length ?? 0;
-const cheio = (ag, d) => lotacao(ag, d) >= TETO_RETA;
+const cheio = (ag, d) => lotacao(ag, d) >= ag.teto;
 const poe = (ag, x) => { if (!ag.dias.has(x.q)) ag.dias.set(x.q, []); ag.dias.get(x.q).push(x); };
 const tira = (ag, x) => { const l = ag.dias.get(x.q); l.splice(l.indexOf(x), 1); };
 const diasPorVir = hoje => { const l = []; for (let d = soma(hoje, 1) > RETA ? soma(hoje, 1) : RETA; d <= ULTIMO; d = soma(d, 1)) l.push(d); return l; };
@@ -135,19 +155,21 @@ function encaixar(ag, c, alvo, hoje, soVaga = false) {
 }
 const comEstado = (voltas, estados) => Object.fromEntries(Object.keys(voltas).map(id => [id, { ...estados[id], q: voltas[id] }]));
 
-function marcar(carta, e, hoje, ctx, inteiro) {
-  const natural = soma(hoje, INTERVALO[e.v]);
-  if (natural < RETA) return { q: natural, outros: {} };
-  if (hoje >= ULTIMO) return { q: null, outros: {} };                               // no dia da prova não há rodada
+// `motivo` diz por que a carta não volta mais: 'fim' (amanhã é a prova), 'pronta' (acerto inteiro na reta final, com a
+// volta natural depois da prova) ou 'lotada' (os dias que restam estão cheios de cartas que precisam mais).
+function marcar(carta, e, hoje, ctx, inteiro, prazo) {
+  const natural = soma(hoje, prazo ?? INTERVALO[e.v]);
+  if (natural < RETA) return { q: natural, outros: {}, motivo: null };
+  if (hoje >= ULTIMO) return { q: null, outros: {}, motivo: 'fim' };                // no dia da prova não há rodada
   let alvo, soVaga = false;
   if (natural <= ULTIMO) alvo = natural;
   else if (hoje < RETA) alvo = null;                                                // respondida antes da reta: antecipa
   else if (!inteiro) { alvo = null; soVaga = true; }                                // em parte ou na dúvida: mais uma volta, se houver vaga
   else if (e.f > 0) alvo = ULTIMO;                                                  // falsa segurança aberta: ainda precisa de um acerto
-  else return { q: null, outros: {} };                                              // acerto inteiro na reta: já está pronta
-  const ag = agenda(ctx, carta.id);
+  else return { q: null, outros: {}, motivo: 'pronta' };                            // acerto inteiro na reta: já está pronta
+  const ag = agenda(ctx, carta.id, hoje);
   const r = encaixar(ag, { id: carta.id, v: e.v, f: e.f, peso: ag.peso(carta.id, carta.tema) }, alvo, hoje, soVaga);
-  return { q: r.q, outros: comEstado(r.outros, ctx?.estados ?? {}) };
+  return { q: r.q, outros: comEstado(r.outros, ctx?.estados ?? {}), motivo: r.q == null ? 'lotada' : null };
 }
 
 // Depois de uma resposta: o estado novo da carta e, na reta final, o das cartas que mudaram de dia ou saíram por lotação.
@@ -156,7 +178,8 @@ function responder(carta, estado, resposta, agora, ctx) {
   const ok = resposta?.ok, certeza = resposta?.certeza ?? null;
   if (ok !== 'certo' && ok !== 'meio' && ok !== 'erro') throw new TypeError('Resposta inválida: ' + ok);
   const hoje = dia(agora), base = limpo(virtual(carta, estado) ?? {});
-  const novo = { ...base, u: instante(agora), n: base.n + 1 };
+  const novo = { ...base, u: instante(agora), n: base.n + 1 }, inteiro = ok === 'certo' && certeza !== false;
+  let prazo = null;
   if (novo.w == null && carta.t === 'questao') novo.w = ultimaDaWiki(carta);
   if (ok === 'erro') {
     novo.v = 0; novo.e = base.e + 1;
@@ -164,24 +187,25 @@ function responder(carta, estado, resposta, agora, ctx) {
   } else {
     const jaHoje = diaDoInstante(base.u) === hoje;
     if (ok === 'certo' && base.f > 0 && !jaHoje) novo.f = base.f - 1;               // dois acertos, em dias diferentes
-    if (ok === 'certo' && certeza !== false && base.v < INTERVALO.length - 1 && base.s !== hoje) { novo.v = base.v + 1; novo.s = hoje; }
+    if (inteiro && base.v < INTERVALO.length - 1 && base.s !== hoje) { novo.v = base.v + 1; novo.s = hoje; }
+    if (!inteiro) { novo.v = Math.min(base.v, MEIO_TETO); prazo = base.v === 0 ? INTERVALO[0] : MEIO_DIAS; }
   }
-  const { q, outros } = marcar(carta, novo, hoje, ctx, ok === 'certo' && certeza !== false);
+  const { q, outros, motivo } = marcar(carta, novo, hoje, ctx, inteiro, prazo);
   novo.q = q;
-  return { estado: novo, outros };
+  return { estado: novo, outros, motivo };
 }
 const aplicar = (carta, estado, resposta, agora, ctx) => responder(carta, estado, resposta, agora, ctx).estado;
 
 // Acerta a lotação da reta final quando um dia futuro passou de 30 (resposta gravada só com `aplicar`, dois aparelhos, erro de fora).
 function podar(ctx, hoje) {
-  const ag = agenda(ctx), dias = diasPorVir(hoje), voltas = {};
-  for (const d of dias) while (lotacao(ag, d) > TETO_RETA) { const w = quemCede(ag.dias.get(d)); tira(ag, w); Object.assign(voltas, realocar(ag, w, dias)); }
+  const ag = agenda(ctx, undefined, hoje), dias = diasPorVir(hoje), voltas = {};
+  for (const d of dias) while (lotacao(ag, d) > ag.teto) { const w = quemCede(ag.dias.get(d)); tira(ag, w); Object.assign(voltas, realocar(ag, w, dias)); }
   return comEstado(voltas, ctx?.estados ?? {});
 }
 
 // Erro mais novo no Tec ou no simulado derruba a carta; acerto de fora não a sobe. Devolve só os estados que mudaram,
 // inclusive os que o `podar` mexeu para a reta final não passar da lotação.
-function reconciliar(cartas, estados, hoje, temas) {
+function reconciliar(cartas, estados, hoje, temas, geral) {
   const mudou = {};
   for (const c of cartas ?? []) {
     const e = estados?.[c.id];
@@ -192,7 +216,7 @@ function reconciliar(cartas, estados, hoje, temas) {
     const volta = soma(erro, 1);
     mudou[c.id] = { ...e, v: 0, q: volta > ULTIMO ? null : volta, w: ultimaDaWiki(c) };
   }
-  return Object.assign(mudou, podar({ estados: { ...estados, ...mudou }, cartas, temas }, hoje));
+  return Object.assign(mudou, podar({ estados: { ...estados, ...mudou }, cartas, temas, geral }, hoje));
 }
 
 // ---------- a rodada ----------
@@ -395,6 +419,32 @@ function montarRodada({ cartas, temas, estados, geral, hoje, sorte }) {
   entram({ regra: VAGAS.regra - partes.regra.length, duelo: VAGAS.duelo - partes.duelo.length, questao: VAGAS.aposta - partes.questao.length });
   if (cota > 0) entram({ regra: cota, duelo: cota, questao: cota });
 
+  // 2b. A questão cuja resposta uma regra ou um duelo desta mesma rodada entrega (campo `dic`, que o gerador põe) dá
+  //     lugar a outra da mesma espécie, vencida por vencida e inédita por inédita, quando há outra: acertar o que se
+  //     acabou de ler não mostra memória. Sem outra, ela fica. O erro de fora não troca: é exceção com dia marcado.
+  const dadas = new Set([...partes.regra, ...partes.duelo].map(x => x.c.id));
+  const entrega = x => Array.isArray(x.c.dic) && x.c.dic.some(id => dadas.has(id));
+  const semDica = x => !usadas.has(x.c.id) && !entrega(x), jogada = x => !!estados[x.c.id];
+  if (dadas.size) {
+    partes.questao = partes.questao.map(x => {
+      if (x === deFora || !entrega(x)) return x;
+      const y = (jogada(x) ? fila : dasFrentes.filter(k => k.c.t === 'questao').sort(ordena)).find(k => k.c.t === 'questao' && semDica(k));
+      if (!y) return x;
+      usadas.delete(x.c.id); return pega(y);
+    });
+    // O chefão entregue sai se houver outra questão para entrar; o papel passa à questão da rodada com mais erros que
+    // ainda não está firme (sem nenhuma, a rodada fica sem chefão).
+    if (oChefao && entrega(oChefao)) {
+      const y = (jogada(oChefao) ? fila : dasFrentes.filter(k => k.c.t === 'questao').sort(ordena)).find(k => k.c.t === 'questao' && semDica(k));
+      if (y) {
+        usadas.delete(oChefao.c.id); partes.questao.push(pega(y));
+        const novo = chefao(partes.questao.filter(x => x !== deFora).map(x => ({ x, c: x.c, e: x.e ?? virtual(x.c, null) })).filter(k => k.e));
+        oChefao = novo ? novo.x : null;
+        if (oChefao) partes.questao = partes.questao.filter(x => x !== oChefao);
+      }
+    }
+  }
+
   // 3. a ordem: aquecimento, duelos, apostas e o chefão por último
   const tema = x => x.c.tema, fam = x => chaveFam(x.c), ponta = l => (l.length ? tema(l[l.length - 1]) : null);
   const pR = ordenarParte(partes.regra, tema, tema, null, null);
@@ -451,9 +501,25 @@ function pontos(papel, resposta, { ouro = false, derrubou: caiu = false } = {}) 
   let p;
   if (papel === 'regra') p = ok === 'certo' ? 2 : ok === 'meio' ? 1 : 0;
   else if (papel === 'duelo') p = ok === 'certo' ? 2 : 0;
-  else p = ok === 'certo' ? (certeza === false ? 1 : 3) : ok === 'erro' && certeza === true ? -2 : 0;
+  // Certeza: 3 ou -3; dúvida: 2 ou 0. Dizer "tenho certeza" só rende mais acima de 75% de chance de acerto (6p - 3 > 2p).
+  else p = ok === 'certo' ? (certeza === false ? 2 : 3) : ok === 'erro' && certeza === true ? -3 : 0;
   if (papel === 'chefao') return caiu ? 10 : p;
-  return ouro && p > 0 ? p * 2 : p;                                                 // a dourada dobra o ganho, não a perda
+  return ouro ? p * 2 : p;                                                          // a dourada dobra o ganho e a perda
+}
+
+// Quanto a rodada deve levar, em segundos: pelo tipo e pelo tamanho do texto de cada carta (uns 17 caracteres lidos
+// por segundo, mais o tempo de lembrar ou decidir). É estimativa; a segunda chance não entra.
+const LIDOS_POR_S = 17, PENSA = { regra: 10, duelo: 6, questao: 12 };
+const letras = x => (Array.isArray(x) ? x.join(' ') : String(x ?? '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').length;
+function duracao(itens, cartas) {
+  const porId = typeof cartas?.get === 'function' ? cartas : new Map((cartas ?? []).map(c => [c.id, c]));
+  let seg = 0;
+  for (const it of itens ?? []) {
+    const c = porId.get(it.id); if (!c) continue;
+    const texto = c.t === 'regra' ? letras(c.q) + letras(c.p) : c.t === 'duelo' ? letras(c.q) + letras(c.o) + letras(c.a) : letras(c.h) + letras(c.o) + letras(c.a) / 2;
+    seg += (PENSA[c.t] ?? 10) + texto / LIDOS_POR_S;
+  }
+  return Math.round(seg);
 }
 
 // Quantas cartas voltam no dia. Com `cartas`, conta só as que ainda existem.
@@ -463,9 +529,9 @@ function voltam(estados, d, cartas) {
 }
 
 TV.regras = {
-  PROVA, ULTIMO, RETA, INTERVALO, FIRME, RODADAS_DIA, METROS, CUMES, TAMANHO, VAGAS, FRENTES, TETO_RETA,
+  PROVA, ULTIMO, RETA, INTERVALO, FIRME, RODADAS_DIA, METROS, CUMES, TAMANHO, VAGAS, FRENTES, TETO_RETA, PISO_RETA, MEIO_TETO, MEIO_DIAS,
   dia, soma, entre, faltam, virtual, aplicar, responder, podar, reconciliar, liberados, frentes, montarRodada, territorio,
-  altitude, cumeDepois, cumePassado, pontos, voltam, vidas, derrubou,
+  altitude, cumeDepois, cumePassado, pontos, voltam, vidas, derrubou, capacidade, duracao,
   camadas: { primeiroDia, ehErroDeFora, erroDeFora, separar, prioridade, abrir, chefao, chefaoInedito, emFamilia, rodizio, rodizioFamilias, repartir, espalhar, ordenarParte },
 };
 if (typeof module !== 'undefined') module.exports = TV.regras;

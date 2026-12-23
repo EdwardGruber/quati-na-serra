@@ -7,6 +7,7 @@ const R = () => TV.regras;
 const LETRAS = "ABCDE";
 const PRAZO_BANCO = 10500; // ms: quanto o aparelho sem progresso espera o banco antes de liberar a primeira rodada
 const PAUSA = 300; // ms em que a tela recém-desenhada ignora toque: é o segundo toque de um toque duplo
+const DISTANCIA = 2; // cartas que têm de passar entre o erro e a segunda chance: logo depois da resposta, repetir não é lembrar
 const VERDE = ["#6fd3cf", "#fff", "#f0b429", "#b9ece8"], BARRO = ["#c8452a", "#7a4a24", "#ffd9cd"];
 const COR = { // fundo, texto, alternativa, contorno da escolhida
   regra: ["#6fd3cf", "#0a2a21", "", ""], duelo: ["#124d3c", "#f3fbf8", "", ""],
@@ -15,7 +16,7 @@ const TIPO = { regra: ["Aquecimento", "Tente lembrar antes de virar"], duelo: ["
   questao: ["Aposta", "Responda e diga se tem certeza"] };
 const SEM_REDE = "Sem conexão. Seu progresso está neste aparelho e sobe depois.";
 const SEM_CONTA = "Sem acesso à conta. Seu progresso fica neste aparelho; reabra a página para ele subir.";
-const SEM_GUARDA = "Este navegador não está guardando o seu progresso. Antes de fechar, faça uma cópia, no fim do mapa.";
+const SEM_GUARDA = "Este navegador não está guardando todo o seu progresso. Antes de fechar, salve uma cópia, no fim do mapa.";
 const MUNDO = { w: 400, h: 960, cy: 533 }; // medidas do desenho de TV.mundo (cenario.js)
 const MATO = `<svg class="mato" viewBox="0 0 400 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0 64V30l16 14 8-30 14 28 18-20 6 24 22-26 8 26 20-14 14 20 24-10 20 12 30-4 30 4 22-12 24 10 16-22 18 16 10-28 20 26 8-22 16 24 14-32 10 30 12-16v36z"/></svg>`;
 
@@ -134,7 +135,10 @@ function iniciar(op = {}) {
   const guardado = J.dados.abrir();
   recebe(guardado); J.procurando = !J.local && !guardado.tem;
   document.addEventListener("keydown", tecla);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) return; outraAba(); if (J.tela === "mapa" && !ocupado()) mapa({ manter: true }); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) voltou(); });
+  // O instalar.js pergunta aqui antes de recarregar a página para trocar de versão: só com o mapa parado e com tudo
+  // guardado no aparelho. Recarregar com progresso só na memória o apagaria.
+  TV.podeTrocar = () => ["mapa", "espera", "falha"].includes(J.tela) && !ocupado() && !(J.local && J.dados.guardando?.() === false);
   if (J.local) J.rede = "local";
   else {
     setTimeout(() => { if (J.procurando) ligou(J.dados.situacao?.() === "sem-conta" ? "sem-conta" : "fora"); }, PRAZO_BANCO);
@@ -142,13 +146,32 @@ function iniciar(op = {}) {
     Promise.resolve().then(() => J.dados.ligar(aoMudar)).then(r => r, () => "fora").then(ligou);
   }
   carregar();
-  return { J, auto, mapa, comecar, seguir, atual: () => { const r = J.rodada, i = r ? proximo(r) : -1; return i < 0 ? null : r.fila[i]; } };
+  return { J, auto, mapa, comecar, seguir, restaurar, atual: () => { const r = J.rodada, i = r ? proximo(r) : -1; return i < 0 ? null : r.fila[i]; } };
 }
-// No jogo local, outra aba do mesmo aparelho (ou o jogo aberto pela tela inicial) pode ter jogado enquanto esta ficou
-// para trás: ao voltar para cá, o que ela guardou entra, como entraria o que viesse do banco.
-function outraAba() {
-  if (!J.local || !J.base || !J.dados.reler?.()) return;
-  recebe(J.dados.abrir()); reconcilia();
+// No jogo local, outra aba do mesmo navegador pode ter jogado enquanto esta ficou para trás (o jogo aberto pela tela
+// inicial do iPhone pode guardar à parte do Safari: aí uma não vê a outra, e o caminho é a cópia). Antes de mostrar o
+// mapa, de seguir e de aceitar uma resposta, esta aba relê o que a outra guardou: as cartas, o geral e a rodada.
+// Devolve true se a rodada desta aba mudou: a carta que está na tela pode não valer mais.
+function sincroniza() {
+  if (!J.local || !J.base) return false;
+  if (J.dados.reler?.()) { recebe(J.dados.abrir()); reconcilia(); }
+  const meu = J.rodada, la = J.dados.emCurso(), vale = r => !!r && Array.isArray(r.fila) && typeof r.chave === "string";
+  const fechada = r => !!J.dados.rodadaFechada?.(r.chave, r.d), andou = r => r.fila.filter(it => it.r).length;
+  if (meu && fechada(meu)) { J.rodada = vale(la) && la.chave !== meu.chave && !fechada(la) ? la : null; J.trilha = null; return true; } // a outra aba fechou esta rodada
+  if (!vale(la) || fechada(la)) return false;                                  // nada guardado (ou a gravação falhou): vale a desta aba
+  if (!meu) { J.rodada = la; J.trilha = null; return true; }                   // a outra aba começou uma rodada
+  if (la.chave !== meu.chave || (andou(la) <= andou(meu) && la.fila.length <= meu.fila.length)) return false;
+  J.rodada = la; return true;                                                  // a mesma rodada, mais adiante na outra aba
+}
+// A página voltou a ser vista: o mapa se refaz; a carta aberta só se refaz se deixou de valer (a outra aba andou, ou
+// o dia virou com ela aberta).
+function voltou() {
+  if (!J.base) return;
+  const mudou = sincroniza();
+  if (J.tela === "mapa") { if (!ocupado()) mapa({ manter: true }); return; }
+  if (J.tela !== "carta") return;
+  if (!J.rodada || J.rodada.d !== hoje()) return mapa();
+  if (mudou) seguir();
 }
 // Guarda cópias: o que vem de TV.dados não é mexido aqui.
 // Liberar um tema tem volta. O banco só soma em `liberados`, então a volta fica em `toques`: o último toque de cada
@@ -192,6 +215,7 @@ async function carregar() {
   if (!base) return telaFalha();
   J.base = base;
   J.porId = Object.fromEntries(base.cartas.map(c => [c.id, c]));
+  J.cartasMap = new Map(base.cartas.map(c => [c.id, c]));
   J.porTema = {};
   for (const c of base.cartas) (J.porTema[c.tema] ||= []).push(c);
   abrirJogo();
@@ -213,7 +237,7 @@ function telaFalha() {
 }
 // Erro mais novo na wiki derruba a carta: quem diz quais é a regra; aqui só se grava.
 function reconcilia() {
-  const mudou = R().reconciliar(J.base.cartas, J.estados, hoje(), J.base.temas) || {};
+  const mudou = R().reconciliar(J.base.cartas, J.estados, hoje(), J.base.temas, J.geral) || {};
   for (const [id, e] of Object.entries(mudou)) guarda(id, e);
 }
 // Rodada pela metade: no mesmo dia continua da mesma carta; de outro dia, fecha com o que foi respondido.
@@ -300,7 +324,7 @@ function hex(tema, t, novo, frente) {
   const fundo = k === "d" ? ` style="background-image:linear-gradient(150deg,rgba(255,255,255,.28),transparent 48%),linear-gradient(to top,var(--agua) ${pct}%,#55aa9b ${pct}%)"` : "";
   const dentro = !k ? TV.ARV : k === "c" ? TV.BAND : k === "r" ? '<span class="t sinal">!</span>' : `<span class="num">${t.total ? pct : "–"}</span>`;
   const estado = { mata: "na mata", disputa: "em disputa", conquistado: "conquistado", risco: "em risco" }[t.estado] || "";
-  return `<button class="hx ${k}${novo ? " novo" : ""}${frente ? " frente" : ""}" data-id="${esc(tema.id)}" aria-label="${esc(tema.curto || tema.nome)}: ${estado}${frente ? ", frente aberta" : ""}"${fundo}>${dentro}</button>`;
+  return `<button class="hx ${k}${novo ? " novo" : ""}${frente ? " frente" : ""}" data-id="${esc(tema.id)}" aria-label="${esc(tema.curto || tema.nome)}: ${estado}${k === "d" && t.total ? `, ${pct}% das cartas firmes` : ""}${frente ? ", frente aberta" : ""}"${fundo}>${dentro}</button>`;
 }
 function filas(temas, terr, novos, abertas) {
   const f = []; let i = 0, n = 7;
@@ -332,17 +356,34 @@ function situacao(terr) {
     : { lema: "Procurando seu progresso.", sub: "A conexão não respondeu. Se você já jogou em outro aparelho, é melhor esperar.", botao: "Jogar assim mesmo", discreto: true, vai: () => { J.procurando = J.demorou = false; comecar(); } };
   const previa = R().montarRodada({ ...contexto(), sorte: () => .5 }), n = previa.itens.length, feitas = J.geral.dias[h] || 0;
   const amanha = R().voltam(J.estados, R().soma(h, 1), J.base.cartas), mata = Object.values(terr).some(t => t.estado === "mata");
-  if (feitas >= R().RODADAS_DIA) return previa.vencidas > 0 && n
+  // depois da terceira, no máximo uma a mais, e só com carta vencida: o acúmulo não vira convite para continuar
+  if (feitas >= R().RODADAS_DIA) return previa.vencidas > 0 && n && feitas === R().RODADAS_DIA
     ? { lema: "Chega por hoje. A montanha fica aí.", botao: "Mais uma rodada", discreto: true, vai: comecar }
     : { lema: "Chega por hoje. A montanha fica aí.", sub: amanha ? `Amanhã ${s(amanha, "carta volta", "cartas voltam")}.` : "" };
-  if (n) return { lema: alt() ? lema : "Toque em Subir e responda às cartas.", botao: `Subir, ${s(Math.max(1, Math.round(n * .6)), "minuto", "minutos")}`, vai: comecar };
+  if (n) return { lema: alt() ? lema : "Toque em Subir e responda às cartas.", botao: `Subir, uns ${s(Math.max(1, Math.round(R().duracao(previa.itens, J.cartasMap) / 60)), "minuto", "minutos")}`, vai: comecar };
   if (!R().liberados(J.base.temas, J.geral).size) return { lema: "Nenhum tema liberado ainda.", sub: "Toque num território da mata que você já estudou." };
   const pv = proximaVolta();
   return { lema: feitas ? "Nada mais vence hoje." : "Nada vence hoje.",
     sub: (pv ? `${frase(`${s(pv.n, "carta volta", "cartas voltam")} ${quando(pv.d)}`)}` : "Nenhuma volta marcada.") + (mata ? " Estudou tema novo? Toque nele na mata." : "") };
 }
 const htmlLema = sit => `<p class="lema">${esc(sit.lema)}</p>${sit.sub ? `<p class="lema sub">${esc(sit.sub)}</p>` : ""}`;
+// O que pede atenção, numa linha: os temas em risco e quantas cartas voltam amanhã. Informa; não cobra.
+function linhaAtencao(terr) {
+  const risco = J.base.temas.filter(t => terr[t.id].estado === "risco").map(t => t.curto || t.nome);
+  const am = hoje() < R().ULTIMO ? R().voltam(J.estados, R().soma(hoje(), 1), J.base.cartas) : 0, p = [];
+  if (risco.length) p.push(`Em risco: ${risco.slice(0, 4).join(", ")}${risco.length > 4 ? ` e mais ${risco.length - 4}` : ""}.`);
+  if (am) p.push(`Amanhã ${s(am, "carta volta", "cartas voltam")}.`);
+  return p.length ? `<p class="atencao">${esc(p.join(" "))}</p>` : "";
+}
+// Os temas liberados, pelo nome: a lista abre e fecha, e o toque num nome leva ao território dele.
+function listaTemas(terr) {
+  const nome = { disputa: "em disputa", conquistado: "conquistado", risco: "em risco" };
+  const l = J.base.temas.filter(t => terr[t.id].estado !== "mata");
+  if (!l.length) return "";
+  return `<details class="temas" id="temas"${J.listaAberta ? " open" : ""}><summary>${s(l.length, "tema liberado", "temas liberados")}, pelo nome</summary><ul>${l.map(t => { const x = terr[t.id]; return `<li><button class="tl" data-tema="${esc(t.id)}"><b>${esc(t.curto || t.nome)}</b><span>${nome[x.estado]}${x.total ? `, ${Math.round(x.pct)}%` : ""}</span></button></li>`; }).join("")}</ul></details>`;
+}
 function mapa(op = {}) {
+  sincroniza(); // a outra aba pode ter jogado, aberto ou fechado uma rodada
   const c = fechaVelha(); // a rodada de ontem não continua
   if (c) return cume(c, () => mapa());
   const per = periodo(), terr = territorios(), a = alt(), novos = op.novos || [], y = op.manter ? scrollY : 0;
@@ -351,12 +392,14 @@ function mapa(op = {}) {
   const abertas = frentes(), sit = situacao(terr), n = k => Object.values(terr).filter(t => t.estado === k).length, desde = J.desde;
   mostra("mapa", `<header class="cena ${per}">${TV.cena(per)}<div class="voo">${TV.tucano()}</div><div class="col"><h1 tabindex="-1" id="tit">Trilha da Vaga</h1><p>${prazoDaProva()}</p></div></header>${linhaRede()}${linhaFicou()}
 <div class="col subida"><div class="rotulo">Altitude: o que você já subiu</div>${TV.faixa(a)}<div class="altura"><b class="t">${mt(a)}</b><span><b>${falta(a)}</b>Cada carta respondida sobe ${R().METROS} m, certa ou errada.</span></div></div>
-<div class="col"><div class="rotulo terr">Território: o que ficou firme</div><div class="conta"><span><i style="background:var(--espuma)"></i>${s(n("conquistado"), "conquistado", "conquistados")}</span><span><i style="background:var(--agua)"></i>${n("disputa")} em disputa</span><span><i style="background:var(--terra)"></i>${n("risco")} em risco</span><span><i style="background:var(--mata3)"></i>${n("mata")} na mata</span>${abertas.length ? `<span><i class="pingo"></i>${s(abertas.length, "frente aberta", "frentes abertas")}</span>` : ""}</div></div>
+<div class="col"><div class="rotulo terr">Território: o que ficou firme</div><div class="conta"><span><i style="background:var(--espuma)"></i>${s(n("conquistado"), "conquistado", "conquistados")}</span><span><i style="background:var(--agua)"></i>${n("disputa")} em disputa</span><span><i style="background:var(--terra)"></i>${n("risco")} em risco</span><span><i style="background:var(--mata3)"></i>${n("mata")} na mata</span>${abertas.length ? `<span><i class="pingo"></i>${s(abertas.length, "frente aberta", "frentes abertas")}</span>` : ""}</div>${linhaAtencao(terr)}${listaTemas(terr)}</div>
 ${regioes(terr, novos, abertas)}${htmlGuarda()}
 <div class="barra"><div class="col"><div id="info" role="status">${htmlLema(sit)}</div>${sit.botao ? `<button class="bt${sit.discreto ? " claro" : ""}" id="jogar" data-enter>${esc(sit.botao)}</button>` : ""}</div></div>`);
   toque($("#jogar"), sit.vai);
   ligaGuarda();
   $$(".hx").forEach(b => toque(b, () => { escolhe(b.dataset.id, terr, abertas); aVista(b); }));
+  $("#temas")?.addEventListener("toggle", ev => { J.listaAberta = ev.target.open; });
+  $$(".tl").forEach(b => toque(b, () => { const h = $(`.hx[data-id="${CSS.escape(b.dataset.tema)}"]`); if (!h) return; h.scrollIntoView({ block: "center" }); escolhe(b.dataset.tema, terr, abertas); aVista(h); foco(h); }));
   if (op.manter) { J.desde = desde; scrollTo(0, y); if (J.sel) escolhe(J.sel, terr, abertas); foco($(emFoco) || $("#tit")); }
   else { J.sel = null; foco($("#tit")); }
   if (novos.length) festeja(novos[0]);
@@ -364,6 +407,8 @@ ${regioes(terr, novos, abertas)}${htmlGuarda()}
   clearTimeout(J.viraDia);
   const ag = J.agora(), meiaNoite = new Date(ag.getFullYear(), ag.getMonth(), ag.getDate() + 1).getTime() - ag.getTime() + 1500;
   J.viraDia = setTimeout(() => { if (J.tela === "mapa" && !ocupado()) mapa({ manter: true }); }, meiaNoite);
+  // o instalar.js escuta: versão nova que esperava o fim da rodada entra agora (não em cima da festa de uma conquista)
+  if (!novos.length) { try { document.dispatchEvent(new Event("tv:mapa")); } catch { /* sem eventos: a troca fica para a próxima volta à página */ } }
 }
 /* ---------- "Seu progresso": a cópia de segurança do jogo local ---------- */
 const SEMANA = 7 * 864e5;
@@ -373,15 +418,17 @@ function ocupado() { const c = J.app.querySelector("#g-caixa"); return !!c && !c
 function lembrete() {
   const us = Object.values(J.estados).map(e => Date.parse(e?.u)).filter(Number.isFinite); if (!us.length) return "";
   const agora = J.agora().getTime(), copia = Date.parse(J.geral.copia);
-  if (Number.isFinite(copia)) return agora - copia > SEMANA && Math.max(...us) > copia ? "A última cópia tem mais de uma semana." : "";
-  return agora - Math.min(...us) > SEMANA ? "Você ainda não fez uma cópia." : "";
+  if (Number.isFinite(copia)) return agora - copia > SEMANA && Math.max(...us) > copia ? "A última cópia guardada tem mais de uma semana." : "";
+  return agora - Math.min(...us) > SEMANA ? "Você ainda não guardou uma cópia." : "";
 }
 function htmlGuarda() {
   if (!J.local) return "";
-  const l = lembrete();
-  return `<section class="guarda" aria-labelledby="g-tit"><div class="col"><h2 id="g-tit" tabindex="-1">Seu progresso</h2><p>Fica guardado só neste celular. Uma cópia evita perder tudo se o navegador for limpo.</p>${l ? `<p class="lembra">${l}</p>` : ""}
+  const l = lembrete(), vazio = !Object.keys(J.estados).length;
+  const feito = /^\d{4}-\d{2}-\d{2}$/.test(J.base?.gerado ?? "") ? `<p class="versao">Cartas de ${curta(J.base.gerado)}.</p>` : "";
+  return `<section class="guarda" aria-labelledby="g-tit"><div class="col"><h2 id="g-tit" tabindex="-1">Seu progresso</h2><p>Fica guardado só neste celular, neste navegador. Uma cópia em arquivo evita perder tudo se o navegador for limpo.</p>
+<p>${vazio ? "Já jogou em outro navegador, ou antes de pôr o jogo na tela inicial? O progresso pode ter ficado lá: salve a cópia lá e toque em Restaurar aqui." : "O jogo aberto pelo ícone da tela inicial pode guardar em lugar separado do navegador. Antes de mudar o jeito de abrir, salve a cópia; depois, restaure do outro lado."}</p>${l ? `<p class="lembra">${l}</p>` : ""}
 <div class="gbts"><button class="bt2" id="g-copiar">Copiar progresso</button><button class="bt2" id="g-salvar">Salvar em arquivo</button><button class="bt2" id="g-restaurar">Restaurar</button></div>
-<p id="g-aviso" role="status"></p><div id="g-caixa" hidden></div></div></section>`;
+<p id="g-aviso" role="status"></p><div id="g-caixa" hidden></div>${feito}</div></section>`;
 }
 function ligaGuarda() {
   if (!J.local || !$("#g-copiar")) return;
@@ -399,7 +446,11 @@ function ligaGuarda() {
     const texto = J.dados.exportar(); aviso("");
     try { await globalThis.navigator.clipboard.writeText(texto); } catch { return aqui() && aMao(texto, "Não deu para copiar sozinho. Selecione o texto e copie:"); }
     if (!aqui()) return;
-    fecha(); anota(); aviso("Copiado. Cole num e-mail para você ou numa nota: o texto é longo, e aplicativo de mensagem pode cortar.");
+    // copiar ainda não é ter a cópia: o lembrete só sossega quando a pessoa diz que colou e guardou
+    caixa(`<p>O texto está copiado, mas ainda não está guardado. Cole num e-mail para você ou numa nota (o texto é longo, e aplicativo de mensagem pode cortar).</p><div class="gbts"><button class="bt2 cheio" id="g-colei">Já colei e guardei</button><button class="bt2" id="g-fechar">Fechar</button></div>`);
+    toque($("#g-fechar"), () => { fecha(); foco($("#g-copiar")); });
+    toque($("#g-colei"), () => { fecha(); anota(); aviso("Cópia anotada."); foco($("#g-copiar")); });
+    foco($("#g-colei"));
   });
   toque($("#g-salvar"), async () => {
     const texto = J.dados.exportar(), nome = `trilha-${hoje()}.txt`, nav = globalThis.navigator; aviso("");
@@ -443,11 +494,10 @@ function ligaGuarda() {
       caixa(`<p>${tem} Restaurar junta a cópia com o que está neste celular. Nada é apagado.</p><div class="gbts"><button class="bt2 cheio" id="g-sim">Restaurar agora</button><button class="bt2" id="g-fechar">Cancelar</button></div>`);
       toque($("#g-fechar"), () => { fecha(); foco($("#g-restaurar")); });
       toque($("#g-sim"), () => {
-        const f = J.dados.importar(texto);
-        if (!f.ok) return aviso(f.erro);
-        recebe(J.dados.abrir()); reconcilia(); J.sel = null;
+        const f = restaurar(texto);
+        if (f.erro) return aviso(f.erro);
         mapa();
-        $("#g-aviso").textContent = "Progresso restaurado.";
+        $("#g-aviso").textContent = f.dito;
         scrollTo(0, document.documentElement.scrollHeight); foco($("#g-tit")); // o fim da página: a barra presa não cobre o aviso
       });
       foco($("#g-sim"));
@@ -455,6 +505,24 @@ function ligaGuarda() {
     toque($("#g-conferir"), conferir);
     foco(campo);
   });
+}
+// Junta a cópia com o que há aqui e devolve o que dizer. Restaurar na memória não é guardar: se o aparelho não gravou,
+// a cópia original continua sendo a única, e a frase diz isso.
+function restaurar(texto) {
+  const f = J.dados.importar(texto);
+  if (!f.ok) return { erro: f.erro };
+  recebe(J.dados.abrir()); reconcilia(); J.sel = null;
+  adotaCurso(f.curso);
+  return { dito: f.guardado === false || J.dados.guardando?.() === false
+    ? "Restaurado só na memória: este navegador não guardou. Não apague a cópia."
+    : "Progresso restaurado e guardado neste aparelho." };
+}
+// A rodada pela metade que veio na cópia: entra se aqui não há outra aberta e se ela ainda não foi fechada. De hoje,
+// continua; de outro dia, o mapa a fecha com o que foi respondido.
+function adotaCurso(c) {
+  if (!c || J.rodada || J.dados.emCurso() || J.dados.rodadaFechada?.(c.chave, c.d)) return;
+  if (!Array.isArray(c.resp) || !Number.isFinite(c.feitas) || !c.fila.every(it => it && typeof it.id === "string")) return;
+  J.rodada = c; J.trilha = null; J.dados.gravarEmCurso(c);
 }
 function escolhe(id, terr, abertas, aviso) {
   const tema = J.base.temas.find(t => t.id === id), b = $(`.hx[data-id="${CSS.escape(id)}"]`);
@@ -497,6 +565,7 @@ function festeja(id) {
 
 /* ---------- a rodada ---------- */
 function comecar() {
+  if (sincroniza() && J.rodada) return continuar(); // a outra aba já abriu a rodada de agora: é ela que continua
   J.ficou = null;
   const m = R().montarRodada({ ...contexto(), sorte: J.sorte }), agora = J.agora();
   if (!m.itens.length) return mapa();
@@ -520,6 +589,8 @@ function proximo(r) { return r.fila.findIndex(it => !it.r && viva(r, it)); }
 // Onde a carta está entre as que ainda valem: [posição a partir de 1, total].
 function lugar(r, i) { const vivas = r.fila.filter(it => viva(r, it)); return [vivas.indexOf(r.fila[i]) + 1, vivas.length]; }
 function seguir() {
+  sincroniza();
+  if (!J.rodada || J.rodada.d !== hoje()) return mapa(); // virou o dia (ou a outra aba fechou a rodada): ela não continua
   const i = proximo(J.rodada);
   i < 0 ? encerrar() : carta(i);
 }
@@ -528,28 +599,39 @@ function guarda(id, estado) {
   J.estados[id] = J.dados.gravarCarta(c.tema, id, estado) || estado;
 }
 // A resposta vale uma vez: a regra decide, os dados guardam e a rodada anota. Devolve o que a reação mostra.
+// Antes de valer, confere se a carta ainda é a da vez: a outra aba pode ter respondido (a rodada é relida), o banco
+// pode ter trazido a resposta de outro aparelho, e o dia pode ter virado com a carta aberta. Se não é, a tela vai para
+// onde o jogo está de verdade e o toque não conta.
+function passou(it) {
+  const mudou = sincroniza(), r = J.rodada;
+  if (r && r.d === hoje() && !mudou && r.fila.includes(it) && !feitaFora(r, it)) return false;
+  !r || r.d !== hoje() ? mapa() : seguir();
+  return true;
+}
 function responder(it, resposta) {
+  if (it.r || passou(it)) return null;
   const r = J.rodada, c = J.porId[it.id];
-  if (it.r) return null;
   it.r = [resposta.ok, resposta.certeza];
   if (it.volta) { J.dados.gravarEmCurso(r); return { pts: 0 }; }
   const atual = J.estados[c.id] ?? null, antes = R().virtual(c, atual);
-  const { estado: novo, outros } = R().responder(c, atual, resposta, J.agora(), contexto());
+  const { estado: novo, outros, motivo } = R().responder(c, atual, resposta, J.agora(), contexto());
   guarda(c.id, novo);
   for (const [id, e] of Object.entries(outros || {})) guarda(id, e); // na reta final, a agenda de outras cartas muda junto
   const v0 = antes?.v ?? 0, derrubou = it.papel === "chefao" && R().derrubou(antes, novo);
   const pts = R().pontos(it.papel, resposta, { ouro: it.ouro, derrubou });
   r.pts += pts; r.feitas++; r.resp.push([c.id, resposta.ok, resposta.certeza]);
   if (resposta.ok === "certo") r.certas++;
-  if (resposta.ok === "erro") { r.errou++; r.fila.push({ id: it.id, papel: it.papel, volta: true }); if (resposta.certeza) r.falsas++; }
+  // a segunda chance só existe com cartas no meio: repetir logo depois de ver a resposta não testa a memória
+  const denovo = resposta.ok === "erro" && r.fila.slice(r.fila.indexOf(it) + 1).filter(x => !x.r && viva(r, x)).length >= DISTANCIA;
+  if (resposta.ok === "erro") { r.errou++; if (denovo) r.fila.push({ id: it.id, papel: it.papel, volta: true }); if (resposta.certeza) r.falsas++; }
   if (it.papel === "chefao") r.chefao = { id: c.id, v0, v1: novo.v, vidas: R().vidas(c, novo) };
   J.dados.gravarEmCurso(r);
-  return { pts, v0, novo, derrubou, primeiroErro: resposta.ok === "erro" && r.errou === 1 };
+  return { pts, v0, novo, derrubou, motivo, volta: denovo, primeiroErro: resposta.ok === "erro" && r.errou === 1 };
 }
 // Fecha a rodada: grava o registro e a conta do dia em que ela começou. Devolve o resumo para o fim.
 function fechar() {
   const r = J.rodada; J.rodada = null; J.dados.gravarEmCurso(null);
-  if (!r || !r.feitas) return null;
+  if (!r || !r.feitas || J.dados.rodadaFechada?.(r.chave, r.d)) return null; // fechada uma vez (aqui ou na outra aba), não fecha de novo
   const alt1 = alt(), rodadas = (J.geral.dias[r.d] || 0) + 1;
   J.geral.dias[r.d] = rodadas;
   J.dados.gravarRodada({ chave: r.chave, d: r.d, h: r.h, alt0: r.alt0, alt1, pts: r.pts, certas: r.certas, feitas: r.feitas, resp: r.resp });
@@ -566,8 +648,8 @@ function pedeGuardaFirme() {
   try {
     const g = globalThis.localStorage;
     if (g.getItem("tv:firme")) return;
-    g.setItem("tv:firme", hoje());
-    globalThis.navigator.storage.persist().catch(() => {});
+    g.setItem("tv:firme", hoje()); // o dia do pedido; o que o navegador respondeu entra depois: "+" concedeu, "-" negou
+    globalThis.navigator.storage.persist().then(ok => { try { g.setItem("tv:firme", hoje() + (ok ? "+" : "-")); } catch { /* fica só o pedido */ } }).catch(() => {});
   } catch { /* sem cópia no aparelho ou sem esse pedido no navegador: fica como está */ }
 }
 function encerrar() {
@@ -592,7 +674,7 @@ function errosDoChefao(c) {
 const alternativas = c => `<div class="alts">${c.o.map((o, i) => `<button class="alt" data-i="${i}" aria-pressed="false"><b>${LETRAS[i]}</b><span>${o}</span></button>`).join("")}</div><div class="aposta" id="pe"></div>`;
 function corpo(it, c, chefe) {
   if (c.t === "regra") return `<div class="meio"><div class="carta" id="ct"><h3 class="t">${esc(c.q)}</h3></div></div><div id="pe" class="pe-fixo"><button class="bt" id="virar" data-enter>Já tentei, virar a carta</button></div>`;
-  if (c.t === "duelo") return `<div class="meio"><h3 class="sit">${esc(c.q)}</h3></div><div class="lados">${c.o.map((o, i) => `<button class="lado" data-i="${i}">${esc(o)}</button>`).join("")}<span class="ou" aria-hidden="true">ou</span></div>`;
+  if (c.t === "duelo") return `<div class="meio"><h3 class="sit">${esc(c.q)}</h3></div><div class="lados">${(Math.random() < .5 ? [0, 1] : [1, 0]).filter(i => i < c.o.length).map(i => `<button class="lado" data-i="${i}">${esc(c.o[i])}</button>`).join("")}<span class="ou" aria-hidden="true">ou</span></div>`;
   const origem = c.or ? `<p class="orig">${esc(c.or)}</p>` : "", enun = `<div class="enun">${c.h}</div>`;
   if (!chefe) return `<div class="sobre">${origem}</div>${enun}${alternativas(c)}`;
   const v = R().vidas(c, J.estados[c.id] ?? null);
@@ -649,13 +731,16 @@ function reageRegra(it, ok) {
   J.teclas = null; $$(".pt").forEach(b => b.disabled = true);
   placar(g); humor(ok === "erro" ? "teima fixo" : "feliz");
   if (ok === "certo") respingo($("#ok"), VERDE);
-  if (ok !== "erro") {
-    $("#nota").textContent = (ok === "certo" ? "Lembrei tudo" : "Lembrei em parte") + sinal(g.pts) + (ok === "meio" && !it.volta ? ". Volta no mesmo prazo." : "");
+  if (ok === "certo" || (ok === "meio" && it.volta)) {
+    $("#nota").textContent = (ok === "certo" ? "Lembrei tudo" : "Lembrei em parte") + sinal(g.pts);
     $("#ok").disabled = true;
     return depois(ok === "certo" ? 750 : 1100, seguir);
   }
-  $("#nota").className = "nota nao";
-  $("#nota").innerHTML = `<span><b>Não lembrei.</b> ${it.volta ? "Ela volta amanhã." : "Volta no fim da rodada e de novo amanhã."}</span>${it.volta ? "" : subiuTexto(g, "span")}`;
+  // em parte ou nada: a nota diz quando a carta volta e fica na tela até o toque
+  $("#nota").className = ok === "erro" ? "nota nao" : "nota nao parte";
+  $("#nota").innerHTML = ok === "meio"
+    ? `<span><b>Lembrei em parte${sinal(g.pts)}.</b> ${g.novo.v < g.v0 ? "Ela deixa de contar como firme. " : ""}${volta(g)}</span>`
+    : `<span><b>Não lembrei.</b> ${it.volta ? voltaDaCarta(it) : aposErro(g)}</span>${it.volta ? "" : subiuTexto(g, "span")}`;
   $("#ok").outerHTML = '<button class="bt" id="vai2">Continuar</button>';
   marca(); toque($("#vai2"), seguir); foco($("#vai2"));
   aoFim();
@@ -667,13 +752,15 @@ function ligaDuelo(it, c) {
   const escolha = j => {
     const ok = j === c.c, g = responder(it, { ok: ok ? "certo" : "erro", certeza: null }); if (!g) return;
     J.teclas = null;
-    L.forEach((x, i) => { x.classList.add(i === c.c ? "venceu" : "caiu"); x.disabled = true; });
+    L.forEach(x => { x.classList.add(+x.dataset.i === c.c ? "venceu" : "caiu"); x.disabled = true; });
     $(".lados").classList.add("fim");
     folha(it, c, g, esc(c.o[c.c]));
-    depois(60, () => ok ? respingo(L[j], VERDE) : respingo(L[j], BARRO, 8, 60));
+    const tocado = L.find(x => +x.dataset.i === j);
+    depois(60, () => ok ? respingo(tocado, VERDE) : respingo(tocado, BARRO, 8, 60));
   };
-  L.forEach((b, j) => toque(b, () => escolha(j)));
-  J.teclas = k => { const j = indice(k, L.length); if (j >= 0 && !cedo()) escolha(j); };
+  // o lado de cada opção é sorteado a cada vez: `j` é a opção (como no cartas.json), não a posição na tela
+  L.forEach(b => toque(b, () => escolha(+b.dataset.i)));
+  J.teclas = k => { const p = indice(k, L.length); if (p >= 0 && !cedo()) escolha(+L[p].dataset.i); };
 }
 
 /* questão: marcar a alternativa e apostar; na segunda chance, só confirmar */
@@ -712,6 +799,8 @@ function arrumaTabelas() {
     const d = document.createElement("div"); d.className = "rolar";
     if (!t.closest("button")) { d.tabIndex = 0; d.setAttribute("role", "group"); d.setAttribute("aria-label", "Tabela da questão"); }
     t.replaceWith(d); d.append(t);
+    // tabela mais larga que a tela: uma linha diz que ela rola (dentro de alternativa, a dica vai junto no botão)
+    if (d.scrollWidth > d.clientWidth + 4) { const a = document.createElement("span"); a.className = "rola-dica"; a.textContent = "A tabela continua para o lado: deslize."; d.after(a); }
   });
 }
 const perdeuVida = g => !!g.novo && g.novo.v > g.v0;
@@ -724,28 +813,34 @@ function reageOnca(ok, g) {
   v.setAttribute("aria-label", s(v.querySelectorAll("svg:not(.sai)").length, "vida", "vidas"));
   respingo(o, VERDE, 20, 130);
 }
+// Quando a carta volta de verdade (o dia que a agenda marcou), ou por que não volta mais.
+const SEM_VOLTA = { fim: "Não volta mais: a prova é amanhã.", pronta: "Esta já está pronta para a prova.",
+  lotada: "Não volta antes da prova: os dias que restam estão cheios de cartas que precisam mais." };
+const volta = g => g.novo?.q ? `Volta ${quando(g.novo.q)}.` : SEM_VOLTA[g.motivo] || "Não volta antes da prova.";
+const aposErro = g => g.volta ? (g.novo?.q ? `Volta no fim da rodada e de novo ${quando(g.novo.q)}.` : `Volta no fim da rodada. ${volta(g)}`) : volta(g);
+function voltaDaCarta(it) { const q = J.estados[it.id]?.q; return q ? `Ela volta ${quando(q)}.` : "Ela não volta antes da prova."; }
 // O que acontece com a carta depois desta resposta, em uma linha.
 function destino(it, g, chefe) {
   const [ok, certeza] = it.r;
-  if (it.volta) return ok === "certo" ? "" : "Ela volta amanhã.";
-  if (ok === "erro") return chefe ? "Volta no fim da rodada e de novo amanhã. A onça recupera as três vidas." : "Volta no fim da rodada e de novo amanhã.";
-  const subiu = g.novo.v > g.v0, volta = g.novo.q ? `Volta ${quando(g.novo.q)}.` : "Esta já está pronta para a prova.";
+  if (it.volta) return ok === "certo" ? "" : voltaDaCarta(it);
+  if (ok === "erro") return aposErro(g) + (chefe ? " A onça recupera as três vidas." : "");
+  const subiu = g.novo.v > g.v0, desceu = g.novo.v < g.v0;
   if (chefe) {
     const v = R().vidas(J.porId[it.id], g.novo);
     if (g.derrubou || (subiu && !v)) return "A onça caiu. Esta carta ficou firme.";
-    if (subiu) return `A onça perdeu uma vida. ${v === 1 ? "Falta um acerto, em outro dia." : `Faltam ${v} acertos, em dias diferentes.`}`;
-    return certeza === false ? "Acerto na dúvida não tira vida. Ela volta no mesmo prazo." : "Ela já perdeu uma vida hoje. A próxima, só em outro dia.";
+    if (subiu) return `A onça perdeu uma vida. ${v === 1 ? "Falta um acerto, em outro dia." : `Faltam ${v} acertos, em dias diferentes.`} ${volta(g)}`;
+    return (certeza === false ? "Acerto na dúvida não tira vida. " : "Ela já perdeu uma vida hoje. A próxima, só em outro dia. ") + volta(g);
   }
-  if (certeza === false) return "Na dúvida, a carta volta no mesmo prazo.";
+  if (certeza === false) return (desceu ? "Na dúvida, a carta deixa de contar como firme. " : "Na dúvida, a carta não sobe de nível. ") + volta(g);
   const noTeto = g.v0 >= R().INTERVALO.length - 1;
-  return subiu || noTeto ? volta : "Ela já subiu de nível hoje. " + volta;
+  return subiu || noTeto ? volta(g) : "Ela já subiu de nível hoje. " + volta(g);
 }
 // A folha da reação: o resultado, a resposta, o porquê, a fonte e o que vem depois. Ela entra no fim da página e rola
 // com ela: por mais longa que seja a explicação, subir a tela mostra de novo a questão, a alternativa certa e a
 // marcada. Só o botão de continuar fica preso embaixo.
 function folha(it, c, g, resposta, chefe, marcou = "") {
   const ok = it.r[0] === "certo", falsa = !ok && it.r[1] === true && !it.volta, d = destino(it, g, chefe);
-  $("#reacao").innerHTML = `<h3 class="t">${ok ? "Certo" : "Não foi dessa vez"}${sinal(g.pts)}</h3>${falsa ? '<p class="seg">Falsa segurança. Erro dado como certo costuma voltar, então esta carta passa na frente amanhã.</p>' : ""}${ok ? "" : `<div class="resp">${marcou ? `<span class="marcou">${marcou}</span> ` : ""}<b>Resposta:</b> ${resposta}</div>`}<p>${esc(c.a)}</p>${c.f ? `<p class="fonte">${esc(c.f)}</p>` : ""}${d ? `<p>${d}</p>` : ""}${ok || it.volta ? "" : subiuTexto(g)}`;
+  $("#reacao").innerHTML = `<h3 class="t">${ok ? "Certo" : "Não foi dessa vez"}${sinal(g.pts)}</h3>${falsa ? '<p class="seg">Falsa segurança. Erro dado como certo costuma voltar, então esta carta passa na frente quando chegar o dia dela.</p>' : ""}${ok ? "" : `<div class="resp">${marcou ? `<span class="marcou">${marcou}</span> ` : ""}<b>Resposta:</b> ${resposta}</div>`}<p>${esc(c.a)}</p>${c.f ? `<p class="fonte">${esc(c.f)}</p>` : ""}${d ? `<p>${d}</p>` : ""}${ok || it.volta ? "" : subiuTexto(g)}`;
   const f = $("#folha"), pf = $("#pf"); f.classList.toggle("nao", !ok); f.hidden = pf.hidden = false;
   placar(g); humor(ok ? "feliz" : "teima fixo"); marca();
   foco($("#vai"));

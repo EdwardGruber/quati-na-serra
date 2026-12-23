@@ -11,10 +11,15 @@
 //   fechar()                     solta escutas e temporizadores (para teste e palco); o aparelho fica como está
 //   exportar()                   um texto com tudo o que está guardado (cartas, geral e rodadas), para a pessoa copiar
 //   importar(texto, {ensaio})    confere o texto e JUNTA com o que há, pelas regras da junção; nunca apaga.
-//                                Devolve {ok: true, feito, cartas, rodadas, mudou} ou {ok: false, erro: "frase"}.
+//                                Devolve {ok: true, feito, cartas, rodadas, mudou, guardado, curso} ou {ok: false, erro}.
+//                                `guardado` é false se o aparelho não gravou tudo; `curso` é a rodada pela metade que
+//                                a cópia trazia (quem decide se ela continua é o jogo).
 //                                Com `ensaio`, só confere e conta, sem guardar nada.
 //   guardando()                  false se o aparelho não está guardando (sem localStorage, bloqueado ou cheio):
-//                                o progresso está só na memória e some ao fechar a página
+//                                parte do progresso está só na memória e some ao fechar a página. Uma gravação que
+//                                falhou fica na lista até entrar: outra que dê certo depois não apaga o aviso. A cada
+//                                consulta (e no `reler`) as que faltam são tentadas de novo.
+//   rodadaFechada(chave, dia)    true se a rodada com essa chave já foi fechada e guardada (por esta aba ou por outra)
 //   reler()                      junta o que outra aba do mesmo aparelho gravou depois que esta abriu; true se mudou
 //
 // Como não perde nada:
@@ -259,15 +264,23 @@
     function ler(chave) {
       try { return guarda ? guarda.getItem(chave) : undefined; } catch { return undefined; }
     }
-    let semGuarda = !guarda; // a última gravação no aparelho falhou, ou nem há onde gravar
-    function escrever(chave, texto) {
-      try { if (guarda) { guarda.setItem(chave, texto); semGuarda = false; return true; } } catch { /* cheio ou bloqueado */ }
-      semGuarda = true;
+    // As gravações no aparelho que falharam e ainda não entraram: chave -> como refazer. Uma gravação que dá certo só
+    // tira da lista a própria chave: o aviso de "não está guardando" fica enquanto restar alguma.
+    const faltaGuardar = new Map();
+    function escrever(chave, texto, refazer) {
+      try { if (guarda) { guarda.setItem(chave, texto); faltaGuardar.delete(chave); return true; } } catch { /* cheio ou bloqueado */ }
+      if (guarda) faltaGuardar.set(chave, refazer ?? (() => escrever(chave, texto)));
       return false;
     }
     function apagar(chave) {
+      faltaGuardar.delete(chave);
       try { if (guarda) guarda.removeItem(chave); } catch { /* fica */ }
     }
+    function regravar() {
+      for (const refazer of [...faltaGuardar.values()]) { try { refazer(); } catch { /* continua na lista */ } }
+      return faltaGuardar.size === 0;
+    }
+    function guardando() { return !!guarda && (faltaGuardar.size === 0 || regravar()); }
     function chavesDaGuarda() {
       const lista = [];
       try {
@@ -278,7 +291,7 @@
     }
 
     let meta = { v: VERSAO, ap: "", docs: [] };
-    function salvarMeta() { escrever(CH_META, JSON.stringify(meta)); }
+    function salvarMeta() { escrever(CH_META, JSON.stringify(meta), salvarMeta); }
     function lerMeta() {
       const x = analisa(ler(CH_META));
       if (ehObj(x)) {
@@ -339,13 +352,14 @@
     function salvarDoc(doc) {
       juntarDoAparelho(doc); // antes de gravar por cima
       const texto = JSON.stringify({ v: doc.ver, d: doc.tipo.monta(doc.m, true), s: [...doc.sujo] });
-      if (escrever(CH_DOC + doc.caminho, texto)) doc.bruto = texto;
+      if (escrever(CH_DOC + doc.caminho, texto, () => salvarDoc(doc))) doc.bruto = texto;
       if (!meta.docs.includes(doc.caminho)) { meta.docs.push(doc.caminho); salvarMeta(); }
     }
 
     // Sem banco, duas abas do mesmo aparelho só se enxergam pelo que está guardado: ao voltar para uma aba, ela relê.
     // O documento que sumiu do aparelho com a página aberta (navegador limpo) é gravado de novo.
     function reler() {
+      regravar();
       const caminhos = new Set(docs.keys());
       for (const k of chavesDaGuarda()) if (k.startsWith(CH_DOC)) caminhos.add(k.slice(CH_DOC.length));
       let mudou = false;
@@ -873,7 +887,8 @@
 
     function emCurso() {
       const bruto = ler(CH_CURSO);
-      if (bruto === undefined || (bruto === null && cursoSoNaMemoria)) return copia(cursoNaMemoria) ?? null;
+      // a gravação desta aba falhou: o que está no aparelho é de antes, e vale a memória
+      if (bruto === undefined || cursoSoNaMemoria) return copia(cursoNaMemoria) ?? null;
       const x = analisa(bruto);
       return ehObj(x) && ehObj(x.r) ? x.r : null;
     }
@@ -886,7 +901,17 @@
         return;
       }
       cursoNaMemoria = copia(rodada);
-      cursoSoNaMemoria = !escrever(CH_CURSO, JSON.stringify({ v: VERSAO, r: cursoNaMemoria }));
+      salvarCurso();
+    }
+    function salvarCurso() {
+      if (!cursoNaMemoria) { faltaGuardar.delete(CH_CURSO); return; }
+      cursoSoNaMemoria = !escrever(CH_CURSO, JSON.stringify({ v: VERSAO, r: cursoNaMemoria }), salvarCurso);
+    }
+    // A rodada já fechada fica no documento do mês dela, com a chave limpa (ver `gravarRodada`).
+    function rodadaFechada(chave, d) {
+      if (typeof chave !== "string" || !chave || typeof d !== "string" || !DIA.test(d)) return false;
+      const doc = docs.get("rodadas/" + d.slice(0, 7));
+      return !!doc && tem(doc.m, limpa(chave));
     }
 
     // ---------- cópia de segurança: o progresso inteiro num texto, e de volta
@@ -897,7 +922,11 @@
         const doc = docs.get(caminho);
         if (doc.tipo && Object.keys(doc.m).length) d[caminho] = doc.tipo.monta(doc.m, true);
       }
-      return JSON.stringify({ copia: COPIA, v: VERSAO, feito: data().toISOString(), docs: d, fim: Object.keys(d).length });
+      // A rodada pela metade vai junto: sem ela, a cópia feita no meio da rodada perdia a fila e o fechamento.
+      // Versão antiga do jogo ignora o campo.
+      const curso = emCurso();
+      return JSON.stringify({ copia: COPIA, v: VERSAO, feito: data().toISOString(), docs: d, fim: Object.keys(d).length,
+        ...(ehObj(curso) && Array.isArray(curso.fila) ? { curso } : {}) });
     }
 
     const recusa = (erro) => ({ ok: false, erro });
@@ -933,6 +962,8 @@
         if (tipo === TIPOS.rodadas) rodadas += n;
         lidos.push({ caminho, tipo, m });
       }
+      const curso = ehObj(x.curso) && Array.isArray(x.curso.fila) && typeof x.curso.chave === "string" && typeof x.curso.d === "string" && DIA.test(x.curso.d)
+        ? copia(x.curso) : null;
       if (!lidos.length) return recusa("Esta cópia está vazia.");
       let mudou = 0;
       for (const { caminho, tipo, m } of lidos) {
@@ -952,7 +983,7 @@
         if (tocou) gravou(doc);
       }
       if (mudou && !ensaio) mudouLocal();
-      return { ok: true, feito: typeof x.feito === "string" ? x.feito : null, cartas, rodadas, mudou };
+      return { ok: true, feito: typeof x.feito === "string" ? x.feito : null, cartas, rodadas, mudou, guardado: ensaio ? null : guardando(), curso };
     }
 
     carregar();
@@ -961,7 +992,7 @@
     return {
       abrir, ligar, gravarCarta, gravarGeral, gravarRodada, emCurso, gravarEmCurso,
       pendentes, aoPendente, situacao: () => situ, tentar, fechar: perder, exportar, importar,
-      guardando: () => !semGuarda, reler,
+      guardando, reler, rodadaFechada,
     };
   }
 
