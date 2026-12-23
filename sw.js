@@ -3,7 +3,7 @@
 // Cada versão guarda todos os arquivos dela de uma vez (ou nenhum, se um falhar) e só serve os dela: nunca mistura
 // jogo.js novo com regras.js velho. A versão nova espera; quem a põe para valer é o instalar.js, fora de uma rodada.
 // Teste: testes/sw.test.js.
-const VERSAO = "5338f03fad";
+const VERSAO = "42a82ef2df";
 const ARQUIVOS = ["./", "bichos.css", "bichos.js", "cartas.json", "cenario.css", "cenario.js", "dados.js", "estilo.css", "figtree-latin.woff2", "icone-180.png", "icone-192.png", "icone-512.png", "instalar.js", "jogo.js", "lilitaone-latin.woff2", "manifest.webmanifest", "OFL-figtree.txt", "OFL-lilitaone.txt", "quati.css", "quati.js", "regras.js"];
 const CACHE = "trilha-" + VERSAO;
 const SEM = { ignoreSearch: true, ignoreVary: true };

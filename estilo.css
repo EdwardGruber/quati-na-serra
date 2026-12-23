@@ -55,6 +55,10 @@ button:focus-visible{outline:3px solid var(--ouro);outline-offset:3px}
 .hx:active{transform:scale(.94)}
 .hx:focus-visible{outline:0;transform:scale(1.18);filter:brightness(1.3)}
 .hx svg{width:26px;height:26px}
+/* a trilha do território em disputa: pedras claras pela beira, que crescem com as cartas já vistas */
+.hx>svg.tr,.linhas i>svg.tr{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#fbeccb;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.tr .b{stroke:#5b3517;stroke-width:5.4}
+.tr.nova{animation:abre-tr .5s 1.2s backwards}@keyframes abre-tr{from{opacity:0}}
 .hx.d::before,.hx.c::before,.hx.r::before{content:none}
 .hx.d,.hx.c,.hx.r{background-image:linear-gradient(150deg,rgba(255,255,255,.2),transparent 48%)}
 .hx.d{background-color:var(--agua)}.hx.c{background-color:var(--espuma)}.hx.r{background-color:var(--terra)}
@@ -65,6 +69,8 @@ button:focus-visible{outline:3px solid var(--ouro);outline-offset:3px}
 .info b{display:block;font-size:17px;line-height:1.25}
 .info span{font-size:15px}
 .info .mistura{display:block;font-size:14px;margin-top:4px;opacity:.8}
+/* a previsão do território, numa linha própria */
+.info .prev{display:block;font-weight:700;margin-top:4px}
 .jogo{min-height:100dvh;display:flex;flex-direction:column;background:var(--fundo);color:var(--tx);transition:background .25s}
 .jogo>.col{width:100%;flex:1;display:flex;flex-direction:column;padding-bottom:22px}
 .topo{display:flex;align-items:center;gap:14px;padding-bottom:6px}
@@ -73,6 +79,8 @@ button:focus-visible{outline:3px solid var(--ouro);outline-offset:3px}
 .trilha{position:relative;flex:1;height:50px;transform:rotate(-5deg);transform-origin:0 100%;margin-left:14px}
 .pd{position:absolute;bottom:-2px;width:8px;height:7px;margin-left:-4px;border-radius:50%;background:currentColor;opacity:.48}
 .pd.ok{opacity:1}
+/* zigue-zague: na rodada que intercala regras e duelos, as pedras sobem e descem */
+.trilha.zz .pd:nth-child(even){bottom:6px}
 .trilha .quati{position:absolute;width:62px;height:45px;margin-left:-31px;bottom:5px;transition:left .7s ease-in-out}
 /* o "+10 m" que sobe do quati a cada resposta de primeira passada */
 .mais{position:absolute;bottom:40px;margin-left:-24px;font:400 18px/1 "Lilita One",sans-serif;white-space:nowrap;pointer-events:none;text-shadow:0 0 4px var(--fundo),0 0 4px var(--fundo),0 0 2px var(--fundo);animation:mais .75s ease-out forwards}
@@ -105,6 +113,12 @@ box-shadow:0 8px 0 -4px #d7ece6,0 10px 0 -4px rgba(10,42,33,.3),0 16px 0 -8px #b
 .lado.venceu::after{top:12px;right:12px;width:26px;height:26px;margin:0;border-radius:0;background:var(--visto) center/contain no-repeat;box-shadow:none}
 .lado.caiu{transform:translateY(12px) rotate(2.5deg);background:#7fa69b;box-shadow:0 6px 0 #5d8479;color:rgba(10,42,33,.6)}
 .ou{position:absolute;left:50%;top:50%;width:40px;height:30px;margin:-12px 0 0 -20px;border-radius:8px;background:#5b3620;color:#f6e7c6;display:grid;place-items:center;font:400 17px "Lilita One",sans-serif;z-index:1;pointer-events:none}
+/* neblina: numa carta da rodada, as opções começam cobertas; a situação fica inteira, e o botão abre na hora.
+   A neblina é parada: enquanto a pessoa tenta lembrar, nada se mexe */
+.nebl{display:flex;flex-direction:column;justify-content:center;gap:14px;margin:0 0 10px;padding:18px 16px;border-radius:18px;text-align:center;font-weight:700;font-size:17px;line-height:1.3;
+background:radial-gradient(ellipse 55% 46% at 16% 22%,rgba(255,255,255,.5),transparent 72%),radial-gradient(ellipse 60% 50% at 86% 60%,rgba(255,255,255,.4),transparent 72%),radial-gradient(ellipse 70% 44% at 38% 100%,rgba(255,255,255,.46),transparent 72%),rgba(255,255,255,.13)}
+.nebl.q{margin:16px 0;background:radial-gradient(ellipse 55% 46% at 16% 22%,#fff,transparent 72%),radial-gradient(ellipse 60% 50% at 86% 60%,#fff,transparent 72%),radial-gradient(ellipse 70% 44% at 38% 100%,#fff,transparent 72%),#c3ded7}
+.palco.abriu .lados,.palco.abriu .alts{animation:abre-nb .2s}@keyframes abre-nb{from{opacity:0}}
 .enun{font-size:18px;line-height:1.45;white-space:pre-line}
 .orig{font-size:14px;opacity:.8;margin:4px 0 10px}
 .alts{display:grid;gap:9px;margin:16px 0}
@@ -139,6 +153,35 @@ box-shadow:0 8px 0 -4px #d7ece6,0 10px 0 -4px rgba(10,42,33,.3),0 16px 0 -8px #b
 .folha .seg{background:var(--ink);color:var(--espuma);border-radius:12px;padding:8px 12px}
 .folha .seg b{color:var(--ouro)}
 .folha .mesmo{font-weight:700}
+/* o acontecimento da reação (um só): o nó desfeito, a ponte, "dessa vez você acertou" */
+.feito{margin:10px 0 12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.6)}
+.folha .feito p,.nota .feito p{margin:6px 0 0}
+p.feito.um{display:flex;gap:8px;align-items:center;justify-content:flex-start;text-align:left}
+p.feito.um b{font-weight:700}
+.feito.um svg{width:28px;height:28px;flex:none}
+.feito .no{display:block;width:100%;height:auto}
+/* o quati que desfez o nó fica à esquerda da corda */
+.nc{position:relative}
+.nc .quati{position:absolute;left:0;bottom:0;width:22%;max-width:76px}
+/* a ponte: o quati sai de uma beira, desce com a corda no meio e para na outra */
+.pc{position:relative}
+.pc .ponte{display:block;width:100%;height:auto}
+.pc .quati{position:absolute;width:52px;left:calc(100% - 54px);bottom:36%;animation:atravessa 1.45s ease-in-out backwards}
+.pc.parado .quati{animation:none}
+@keyframes atravessa{0%{left:2px}50%{transform:translateY(12px)}100%{left:calc(100% - 54px)}}
+.nota.feita{text-align:left;font-weight:400;background:var(--agua2);color:var(--ink);border-radius:14px;padding:10px 14px;margin-bottom:12px}
+.nota.feita .feito{background:none;padding:0;margin:8px 0 0}
+.nota p.feito.um{display:inline-flex;margin:6px 0 0;padding:6px 12px;font-weight:700}
+/* a encruzilhada: as duas placas lado a lado, no mesmo poste, cada uma com a circunstância que decide */
+.cruz{margin:14px 0 12px}
+.cruz .t{font-size:19px;margin-bottom:8px}
+.cz{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-bottom:12px}
+.cz::before{content:"";position:absolute;left:50%;top:-4px;bottom:0;width:12px;margin-left:-6px;border-radius:4px 4px 2px 2px;background:linear-gradient(90deg,#9a6a3c,#7a4a24 55%,#5b3620)}
+.cz>div{position:relative;background:var(--espuma);border-radius:10px;padding:9px 10px 10px;box-shadow:0 4px 0 rgba(10,42,33,.22)}
+.cz b{display:block;font:400 clamp(14px,4.1vw,17px)/1.15 "Lilita One",sans-serif;margin-bottom:4px;overflow-wrap:anywhere}
+.cz span{display:block;font-size:14px;line-height:1.3}
+/* em tela de 320 px a palavra mais longa ("Descentralização") não cabe em meia largura: uma placa embaixo da outra */
+@media (max-width:339px){.cz{grid-template-columns:1fr;gap:8px}.cz b{font-size:17px}}
 .folha .miudo{font-size:14px;line-height:1.4;margin-top:12px;color:rgba(10,42,33,.82)}
 .folha .miudo span{display:block}
 .pe-folha{position:sticky;bottom:0;z-index:4;margin:0 -16px -22px;padding:10px 16px 22px;background:var(--agua2);box-shadow:0 -6px 12px -6px rgba(5,30,23,.3)}
@@ -182,6 +225,9 @@ box-shadow:0 8px 0 -4px #d7ece6,0 10px 0 -4px rgba(10,42,33,.3),0 16px 0 -8px #b
 .altura .t{font-size:36px;white-space:nowrap;flex:none}
 .altura span{font-size:14px;line-height:1.35;color:var(--agua2)}
 .altura span b{display:block;font-size:16px;color:var(--espuma)}
+/* a porta do acampamento, no mapa */
+.bt2.camp{display:inline-flex;align-items:center;gap:8px;margin-top:12px}
+.camp svg{width:22px;height:22px;flex:none}
 .lema{text-align:center;font-weight:700;font-size:16px;margin-bottom:10px}
 .fimt{position:absolute;right:-8px;bottom:8px;width:26px;height:26px;transform:rotate(5deg);transform-origin:50% 100%}
 .fimt svg{display:block;width:100%;height:100%}
@@ -189,6 +235,9 @@ box-shadow:0 8px 0 -4px #d7ece6,0 10px 0 -4px rgba(10,42,33,.3),0 16px 0 -8px #b
 .altm{font-size:13px;font-weight:700;white-space:nowrap}.altm.bate{animation:bate .4s}
 .fim .onde{font-size:18px;font-weight:700;margin-bottom:6px}
 .fim .seco{font-weight:700;color:var(--agua)}
+/* o acampamento usa a folha do fim da rodada; o desenho de cada linha cabe no hexágono */
+.acampa .onde{margin-top:6px}
+.acampa .linhas i svg{display:block}
 .pico{position:relative;height:100dvh;min-height:540px;overflow:hidden;background:var(--c1)}
 .pico{animation:abre .5s}@keyframes abre{from{opacity:0}}
 .painel{position:absolute;left:0;right:0;bottom:0;z-index:2;background:var(--mata);border-radius:24px 24px 0 0;padding:20px 0 22px;box-shadow:0 -8px 24px rgba(5,30,23,.3)}
@@ -214,7 +263,7 @@ box-shadow:0 8px 0 -4px #d7ece6,0 10px 0 -4px rgba(10,42,33,.3),0 16px 0 -8px #b
 .cena.baixa{height:236px}
 /* em tela baixa, a cena e o placar do fim da rodada encolhem, para o resultado caber acima do botão */
 @media (max-height:700px){.cena.baixa{height:190px}.fim .placar{font-size:60px}.fim{padding-top:16px}.linhas{margin:14px 0;gap:12px}}
-.linhas i{font-style:normal}
+.linhas i{position:relative;font-style:normal}
 /* carta */
 .tipo h2{font-size:26px}
 .dica{font-size:15px}

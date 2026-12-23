@@ -21,6 +21,7 @@
 //                                consulta (e no `reler`) as que faltam são tentadas de novo.
 //   rodadaFechada(chave, dia)    true se a rodada com essa chave já foi fechada e guardada (por esta aba ou por outra)
 //   reler()                      junta o que outra aba do mesmo aparelho gravou depois que esta abriu; true se mudou
+//   historico()                  as rodadas fechadas guardadas no aparelho, em ordem, para leitura (cópias)
 //
 // Como não perde nada:
 // - Toda gravação vai primeiro ao aparelho, na hora. O banco vem depois, em segundo plano.
@@ -128,7 +129,18 @@
     const fa = num(a.feitas);
     const fb = num(b.feitas);
     if (fa !== fb) return copia(fa > fb ? a : b);
+    // empate: o registro mais completo (o que traz, em `resp`, o prazo da ponte e as marcas); depois, desempate fixo
+    const ra = riqueza(a);
+    const rb = riqueza(b);
+    if (ra !== rb) return copia(ra > rb ? a : b);
     return copia(canon(a) >= canon(b) ? a : b);
+  }
+  // Cada resposta de `resp` é [id, ok, certeza] e, desde a gamificação, pode trazer mais dois itens: os dias da ponte
+  // (ou 0) e as marcas do que aconteceu. Registro antigo, sem eles, continua valendo, como "sem ponte e sem marca".
+  function riqueza(r) {
+    if (!Array.isArray(r.resp)) return 0;
+    // conta o que o registro diz, e não o tamanho dele: uma ponte e cada marca valem um
+    return r.resp.reduce((n, x) => n + (Array.isArray(x) ? (numero(x[3]) && x[3] > 0 ? 1 : 0) + (typeof x[4] === "string" ? x[4].length : 0) : 0), 0);
   }
 
   // O geral vira um mapa raso ("liberados/<tema>", "dias/<dia>", "v") para juntar chave a chave.
@@ -914,6 +926,18 @@
       return !!doc && tem(doc.m, limpa(chave));
     }
 
+    // As rodadas fechadas que o aparelho guarda, da mais antiga para a mais nova: cópias, com a `chave` de cada uma.
+    // É o que o jogo lê para saber o que já aconteceu (pontes, nós, placas, a mira); nada daqui é gravado de volta.
+    function historico() {
+      const lista = [];
+      for (const doc of docs.values()) {
+        if (doc.tipo !== TIPOS.rodadas) continue;
+        for (const chave of Object.keys(doc.m)) lista.push({ ...copia(doc.m[chave]), chave });
+      }
+      const quando = (r) => (typeof r.h === "string" ? r.h : typeof r.d === "string" ? r.d : "");
+      return lista.sort((a, b) => (quando(a) < quando(b) ? -1 : quando(a) > quando(b) ? 1 : a.chave < b.chave ? -1 : a.chave > b.chave ? 1 : 0));
+    }
+
     // ---------- cópia de segurança: o progresso inteiro num texto, e de volta
 
     function exportar() {
@@ -992,7 +1016,7 @@
     return {
       abrir, ligar, gravarCarta, gravarGeral, gravarRodada, emCurso, gravarEmCurso,
       pendentes, aoPendente, situacao: () => situ, tentar, fechar: perder, exportar, importar,
-      guardando, reler, rodadaFechada,
+      guardando, reler, rodadaFechada, historico,
     };
   }
 

@@ -223,5 +223,38 @@ ${mastro(264,CY+2,112,'topo',c.alt===PICO()?'#f0b429':'#c8452a',2,c.alt===PICO()
 <g transform="translate(102 ${CY-171})">${TV.quatiCume('tras').replace('<svg','<svg width="150" height="176"')}</g>
 <g class="vagalumes" fill="#f6f29a">${bolas([[60,800,2.2],[330,820,2.2],[120,860,2.2]])}</g></svg>`;
 }
-Object.assign(TV,{periodo,cena,parede,paredeLugar,faixa,mundo,onda,mil,mt});
+/* o acampamento: a barraca, o quati e uma coisa a mais para cada cume passado (n, de 0 a 8), nesta ordem: lampião, rede,
+   fogueira, varal, luneta, canoa, mastro e, no Pico da Prova, a bandeira dourada. Só se desenha o que já existe: não há
+   lugar vazio à espera. Tudo o que importa fica entre x = 50 e x = 350, que é o que a tela de 320 px mostra. */
+const COISAS=['lampião','rede','fogueira','varal','luneta','canoa','mastro','bandeira dourada'];
+function acampamento(per,n=0){
+  const u='a'+(++uid),tem=k=>n>=k;
+  const rede=`<g><path d="M66 190V140M124 190V136" stroke="#5b3620" stroke-width="5" stroke-linecap="round"/><path d="M66 148Q96 186 124 144Q100 168 66 148Z" fill="#f6e7c6" stroke="#0a2a21" stroke-opacity=".4" stroke-width="1.2"/><path d="M72 154Q97 180 119 151M80 160Q98 176 112 158" fill="none" stroke="#c8452a" stroke-width="2.4"/></g>`;
+  const varal=`<g><path d="M258 190V128M344 190V124" stroke="#5b3620" stroke-width="4" stroke-linecap="round"/><path d="M258 132Q300 142 344 128" fill="none" stroke="#f6e7c6" stroke-width="1.6"/><path d="M270 135l14 2-1 16-13-2z" fill="#6fd3cf"/><path d="M292 138h12v9l-4 7h-5l1-7h-4z" fill="#f0b429"/><path d="M314 136l13-2 2 15-13 2z" fill="#f3fbf8"/><g fill="none" stroke="#0a2a21" stroke-opacity=".35" stroke-width="1"><path d="M270 135l14 2-1 16-13-2z"/><path d="M292 138h12v9l-4 7h-5l1-7h-4z"/><path d="M314 136l13-2 2 15-13 2z"/></g></g>`;
+  const canoa=`<g><path d="M52 196Q84 214 122 194L116 205Q86 214 58 205Z" fill="#9d2f19"/><path d="M52 196Q84 214 122 194Q86 204 52 196Z" fill="#e8674a"/><path d="M70 189l34 14" stroke="#c08445" stroke-width="3" stroke-linecap="round"/><path d="M104 203l8 3-3-8z" fill="#c08445"/></g>`;
+  const lamp=`<g><path d="M202 197V140q0-7 8-7" fill="none" stroke="#5b3620" stroke-width="4" stroke-linecap="round"/><path d="M210 133v5" stroke="#0a2a21" stroke-width="1.6"/><circle class="lume" cx="210" cy="146" r="15" fill="#ffe27a" opacity=".28"/><path d="M205 138h10l2 4v9l-2 3h-10l-2-3v-9z" fill="#0a2a21"/><path d="M206.500 142h7v9h-7z" fill="#ffe27a"/></g>`;
+  const fogo=`<g><circle class="lume" cx="232" cy="188" r="24" fill="#ffe27a" opacity=".22"/><path d="M232 170c2 7 9 9 9 17c0 6-4 10-9 10s-9-4-9-10c0-4 3-6 4-10c2 2 3 3 3 5c2-3 3-7 2-12z" fill="#f2a63a"/><path d="M232 184c1.500 3 4 4 4 7c0 3-2 5-4 5s-4-2-4-5c0-2 3-4 4-7z" fill="#ffe27a"/><path d="M220 195l24 6M244 195l-24 6" stroke="#33110a" stroke-width="5" stroke-linecap="round"/></g>`;
+  const luneta=`<g><path d="M326 199l8-24M342 199l-8-24M334 175v24" stroke="#0a2a21" stroke-width="2.6" stroke-linecap="round"/><path d="M322 178l24-13" stroke="#0a2a21" stroke-width="8" stroke-linecap="round"/><path d="M322 178l24-13" stroke="#f0b429" stroke-width="5" stroke-linecap="round"/><path d="M339 168.700l7-3.800" stroke="#f6e7c6" stroke-width="5" stroke-linecap="round"/></g>`;
+  return `<svg viewBox="-60 0 520 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>
+<linearGradient id="${u}s" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color:var(--c1)"/><stop offset=".8" style="stop-color:var(--c2)"/></linearGradient>${nevoa(u)}</defs>
+<rect x="-60" width="520" height="230" fill="url(#${u}s)"/>
+<g class="estrelas" fill="#fff">${[[-30,30],[14,84],[60,22],[110,50],[150,26],[196,64],[236,18],[280,58],[376,30],[430,56]].map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${i%3?1:1.6}"/>`).join('')}</g>
+<circle class="sol" cx="92" cy="44" r="15"/><path class="lua" transform="translate(92 44)" d="${LUA}"/>
+<path style="fill:var(--s1)" d="M-70 190L-30 120 0 140 44 92 66 110 120 70 150 104 196 84 240 120 300 34 322 78 336 70 380 132 410 118 470 160V190Z"/><path style="fill:var(--sn)" d="M300 34l22 44-10-5-6 12-9-15-9 8z"/>
+<g style="stroke:var(--tit)"><path d="M300 35v-22" stroke-width="3" stroke-linecap="round"/><path d="M301 13l17 5-17 6z" fill="none" stroke-width="2" stroke-dasharray="3 3"/></g>
+<path style="fill:var(--s2)" d="M-70 196L-40 150 -10 166 30 136 60 150 100 118 140 150 180 128 222 160 262 132 300 164 340 138 390 170 430 150 470 180V196Z"/>
+<g class="nuvens" fill="#fff"><g><ellipse cx="180" cy="62" rx="26" ry="7"/><ellipse cx="172" cy="57" rx="12" ry="8"/></g></g>
+<path style="fill:var(--m1)" d="${mata(-66,470,168,232,15,22)}"/>
+<g class="nevoas"><ellipse cx="60" cy="178" rx="70" ry="9" fill="url(#${u}n)"/><ellipse cx="350" cy="176" rx="80" ry="10" fill="url(#${u}n)"/></g>
+<path style="fill:var(--m3)" d="M-60 196Q200 176 460 196V232H-60Z"/><ellipse cx="200" cy="204" rx="170" ry="13" style="fill:var(--m2)" opacity=".55"/>
+${tem(7)?mastro(128,192,112,'',tem(8)?'#f0b429':'#c8452a',.2,tem(8)):''}
+${tem(2)?rede:''}${tem(4)?varal:''}
+<g transform="translate(136 157) scale(.9)">${barraca(u)}</g>
+${tem(6)?canoa:''}${tem(1)?lamp:''}${tem(3)?fogo:''}
+${poe(TV.quati('olha fixo'),276,199,62,.5,.951)}
+${tem(5)?luneta:''}
+<g class="vagalumes" fill="#f6f29a">${bolas([[40,160,1.9],[226,128,1.9],[372,150,1.9]])}</g></svg>`;
+}
+const coisas=n=>COISAS.slice(0,Math.max(0,Math.min(COISAS.length,n|0)));
+Object.assign(TV,{periodo,cena,parede,paredeLugar,faixa,mundo,onda,mil,mt,acampamento,coisas});
 })();

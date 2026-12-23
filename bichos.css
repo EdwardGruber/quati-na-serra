@@ -64,3 +64,7 @@
 .ouro .tucano.pousa{animation:tu-entra .7s cubic-bezier(.2,.8,.3,1)}
 @keyframes tu-entra{from{transform:translateX(-64px)}}
 @keyframes tu-pousa{0%{transform:rotate(58deg) scale(1.25)}22%{transform:rotate(2deg) scale(1.25)}44%{transform:rotate(54deg) scale(1.2)}66%{transform:rotate(2deg) scale(1.12)}84%{transform:rotate(34deg) scale(1.03)}100%{transform:rotate(0deg) scale(1)}}
+/* o nó da falsa segurança: o laço se abre e some, e a corda fica frouxa, sem nó. Sem animação, ela já aparece solta */
+.no .solta{opacity:0;animation:no-solta .25s .85s forwards}.no .laco{transform-box:fill-box;transform-origin:50% 70%;animation:no-laco .6s .4s cubic-bezier(.5,0,.6,1) forwards}
+@keyframes no-laco{35%{transform:scale(1.15,1.1)}100%{transform:scale(1.5,.15);opacity:0}}@keyframes no-solta{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.no .laco{display:none}.no .solta{opacity:1}}

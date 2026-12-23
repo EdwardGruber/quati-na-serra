@@ -25,6 +25,8 @@
 .voo{position:absolute;left:0;top:max(27%,100px);width:62px;transform:translate(26px,6px);animation:voo 17s linear infinite}@keyframes voo{0%{transform:translate(-90px,14px)}45%,100%{transform:translate(560px,-22px)}}
 .finca{animation:finca .55s cubic-bezier(.3,1.400,.5,1) backwards;animation-delay:var(--d)}@keyframes finca{from{transform:translateY(-34px) scaleY(.2);opacity:0}}
 .barraca .lume{display:none}.noite .barraca .lume,.tarde .barraca .lume{display:block}
+/* no acampamento, o clarão do lampião e da fogueira só aparece de tarde e de noite */
+.cena .lume{display:none}.cena.noite .lume,.cena.tarde .lume{display:block}
 .rot{font:700 16.500px Figtree,system-ui,sans-serif;fill:#fff;paint-order:stroke;stroke:rgba(6,35,26,.6);stroke-width:3.500px;stroke-linejoin:round}
 .rot.rpv{fill:#f0b429}
 /* a cena do cume: [data-e=a] olha o caminho feito; [data-e=b] abre a névoa e mostra a serra */

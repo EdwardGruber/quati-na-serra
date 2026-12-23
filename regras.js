@@ -24,6 +24,8 @@
 //   a questão com `dic` (do gerador) evita a rodada em que está a regra ou o duelo que entrega a resposta dela.
 // - Estado estragado (vindo do banco com `q` que não é dia ou `u` que não é data) não lança erro: o `q` vale como
 //   "não volta mais" e o `u` como "sem resposta". Um dado ruim não pode impedir o jogo de abrir.
+// - Depois da gamificação (2026-12-23; PLANO.md, última seção): ponte, marcos, firmaEm, previsao, zigueZague, comNeblina
+//   e arranjar, no fim do arquivo. Nenhuma delas é chamada pelo que vem antes: a agenda e a montagem são as mesmas.
 (() => {
 'use strict';
 const TV = globalThis.TV ??= {};
@@ -522,6 +524,121 @@ function duracao(itens, cartas) {
   return Math.round(seg);
 }
 
+// ---------- depois da gamificação (2026-12-23; GAMIFICACAO.md, "Decisão") ----------
+// Nada daqui muda a agenda, os níveis, os pontos nem as cartas da rodada: são contas sobre o que já aconteceu
+// (a ponte), sobre o que a agenda já marcou (a previsão) e sobre a ordem e a neblina, depois da montagem.
+
+// A ponte: a carta voltou no prazo que a agenda marcou e foi lembrada. Devolve o prazo, em dias, do dia da resposta
+// anterior no jogo (`u`, em dia local) até a volta marcada (`q`), lidos do estado de ANTES da resposta nova; atrasar
+// não aumenta. Zero se não é ponte: resposta que não é acerto inteiro (na questão, vale com certeza ou na dúvida),
+// segunda chance, carta que nunca foi respondida no jogo (a estreia da questão que vinha de fora), resposta de fora
+// (Tec, simulado) no dia de `u` ou depois dele, questão que uma carta anterior da rodada entregou (`dica`), prazo de
+// menos de 3 dias.
+const FAIXAS = [3, 7, 14, 21];
+const faixa = dias => FAIXAS.reduce((m, f) => (dias >= f ? f : m), 0);
+function ponte(carta, estado, resposta, hoje, { volta = false, dica = false } = {}) {
+  if (volta || dica || resposta?.ok !== 'certo' || !estado || !ehDia(hoje)) return 0;
+  const u = diaDoInstante(estado.u);
+  if (u == null || !ehDia(estado.q) || estado.q > hoje) return 0;
+  const fora = ultimaDaWiki(carta);
+  if (fora != null && fora >= u) return 0;
+  const dias = entre(u, estado.q);
+  return dias >= FAIXAS[0] ? dias : 0;
+}
+
+// A trilha do território: marcos com 1, 3, 6, 10 e 15 cartas diferentes já respondidas e, depois, a cada 10. É conta
+// fixa: carta nova no tema não faz o marco andar para trás.
+const MARCOS = [1, 3, 6, 10, 15], MARCO_PASSO = 10;
+function marcos(n) {
+  n = Math.max(0, n | 0);
+  const ultimo = MARCOS[MARCOS.length - 1];
+  return MARCOS.filter(m => n >= m).length + (n > ultimo ? Math.floor((n - ultimo) / MARCO_PASSO) : 0);
+}
+
+// Quando a carta pode ficar firme, se todas as voltas que faltam forem acertos inteiros: o dia, ou null (já é firme,
+// nunca foi jogada, não volta mais, ou não dá tempo). Simula com a agenda de verdade (`aplicar`), sem gravar nada.
+const meioDia = d => { const [a, m, x] = calendario(d); return new Date(a, m, x, 12); };
+function firmaEm(carta, estado, hoje, ctx) {
+  let e = estado;
+  if (!e || (e.v | 0) >= FIRME) return null;
+  for (let k = 0; k < 6; k++) {
+    if (!ehDia(e.q)) return null;
+    const d = e.q > hoje ? e.q : hoje;
+    if (d > ULTIMO) return null;
+    e = aplicar(carta, e, { ok: 'certo', certeza: carta.t === 'questao' ? true : null }, meioDia(d), ctx);
+    if (e.v >= FIRME) return d;
+  }
+  return null;
+}
+// A previsão de um conjunto de cartas (um tema, ou todas): {dia, n, porDia}. `dia` é o primeiro em que alguma carta pode
+// ficar firme e `n`, quantas podem nesse dia; `porDia` conta as de cada dia. Só entra carta já jogada e de tema liberado.
+// As cartas são simuladas juntas, numa cópia dos estados, pela ordem das voltas: na reta final, duas cartas não ganham
+// a mesma vaga. `hoje` é o primeiro dia em que ainda dá para jogar (quem chama passa amanhã, se o dia já acabou).
+function previsao(cartas, { estados, temas, geral, hoje, cartas: todas }) {
+  const lib = temas ? liberados(temas, geral) : null, alvo = new Set((cartas ?? []).map(c => c.id)), porDia = {};
+  const sim = { ...(estados ?? {}) }, ctx = { estados: sim, temas, geral, cartas: todas ?? cartas };
+  const quando = c => { const e = sim[c.id]; return e && ehDia(e.q) ? (e.q > hoje ? e.q : hoje) : null; };
+  const fila = (todas ?? cartas ?? []).filter(c => sim[c.id] && (sim[c.id].v | 0) < FIRME && (!lib || lib.has(c.tema)) && quando(c) != null);
+  for (let passos = 6 * fila.length; fila.length && passos > 0; passos--) {
+    let i = -1, d = null;
+    fila.forEach((c, k) => { const q = quando(c); if (q != null && (d == null || q < d || (q === d && c.id < fila[i].id))) { i = k; d = q; } });
+    if (i < 0 || d > ULTIMO) break;                                                 // o que resta não volta antes da prova
+    const c = fila[i], r = responder(c, sim[c.id], { ok: 'certo', certeza: c.t === 'questao' ? true : null }, meioDia(d), ctx);
+    sim[c.id] = r.estado; Object.assign(sim, r.outros);
+    if (r.estado.v < FIRME) continue;
+    fila.splice(i, 1);
+    if (alvo.has(c.id)) porDia[d] = (porDia[d] ?? 0) + 1;
+  }
+  const primeiro = Object.keys(porDia).sort()[0] ?? null;
+  return { dia: primeiro, n: primeiro == null ? 0 : porDia[primeiro], porDia };
+}
+
+// Zigue-zague: regras e duelos intercalados, em vez de todas as regras e depois todos os duelos. As cartas são as
+// mesmas; só a ordem do bloco muda, e cada grupo conserva a sua. Cada duelo fica com menos regras antes dele (ou as
+// mesmas), e nenhuma regra fica
+// depois de um duelo que pode entregá-la: o do mesmo tema e o que o gerador apontou no `dic` da regra. Só vale com duas
+// cartas ou mais depois do bloco, para a segunda chance (que pede duas cartas de distância) não mudar para ninguém.
+// E só enquanto nenhuma carta do bloco pode ter a volta marcada na reta final (`estados` e `hoje`): lá o dia de cada
+// volta depende da lotação, e a lotação depende da ordem em que as cartas são respondidas. Fora da reta, a agenda de
+// cada carta não olha as outras, e trocar a ordem não muda nada.
+// Devolve a ordem nova, ou null quando não há zigue-zague a fazer.
+function zigueZague(itens, porId, { estados, hoje } = {}) {
+  const ehBloco = i => i.papel === 'regra' || i.papel === 'duelo';
+  const n = itens.findIndex(i => !ehBloco(i)), bloco = n < 0 ? itens : itens.slice(0, n), resto = n < 0 ? [] : itens.slice(n);
+  if (resto.length < 2 || resto.some(ehBloco)) return null;
+  const regras = bloco.filter(i => i.papel === 'regra'), duelos = bloco.filter(i => i.papel === 'duelo');
+  if (!regras.length || !duelos.length) return null;
+  const carta = i => porId?.get?.(i.id) ?? porId?.[i.id] ?? {};
+  const maisLonge = i => INTERVALO[Math.min(INTERVALO.length - 1, (virtual(carta(i), estados?.[i.id] ?? null)?.v ?? 0) + 1)];
+  if (ehDia(hoje) && bloco.some(i => soma(hoje, maisLonge(i)) >= RETA)) return null;
+  const entrega = (d, r) => carta(d).tema === carta(r).tema || (Array.isArray(carta(r).dic) && carta(r).dic.includes(d.id));
+  // As regras e os duelos conservam, cada grupo, a ordem que tinham: antes de cada duelo vão as regras até a última
+  // que ele entrega (uma regra nunca passa na frente de outra) ou, sem nenhuma, a regra da vez.
+  const falta = [...regras], sai = [];
+  for (const d of duelos) {
+    const ate = falta.reduce((m, r, k) => (entrega(d, r) ? k : m), -1);
+    sai.push(...falta.splice(0, Math.max(ate + 1, falta.length ? 1 : 0)), d);
+  }
+  sai.push(...falta);
+  return sai.every((x, k) => x === bloco[k]) ? null : [...sai, ...resto];
+}
+// A carta com neblina: uma por rodada, entre os duelos e as apostas marcados (`ab`, do gerador); nunca a onça. Sai da
+// chave da rodada, e não do sorteio: a mesma rodada dá sempre a mesma carta.
+function comNeblina(itens, porId, chave) {
+  const podem = itens.filter(i => (i.papel === 'duelo' || i.papel === 'aposta') && (porId?.get?.(i.id) ?? porId?.[i.id])?.ab === true);
+  if (!podem.length) return null;
+  let h = 5381;
+  for (const ch of String(chave ?? '')) h = (h * 33 + ch.codePointAt(0)) >>> 0;
+  return podem[h % podem.length].id;
+}
+// Depois da montagem: a ordem (zigue-zague, rodada sim, rodada não: `vez` é quantas rodadas já foram fechadas) e a
+// neblina. Devolve {itens, zz, nb}; os itens são os mesmos objetos, em outra ordem.
+function arranjar(itens, { cartas, chave, vez = 0, estados, hoje } = {}) {
+  const porId = typeof cartas?.get === 'function' ? cartas : new Map((cartas ?? []).map(c => [c.id, c]));
+  const nova = vez % 2 === 1 ? zigueZague(itens, porId, { estados, hoje }) : null;
+  return { itens: nova ?? itens, zz: !!nova, nb: comNeblina(itens, porId, chave) };
+}
+
 // Quantas cartas voltam no dia. Com `cartas`, conta só as que ainda existem.
 function voltam(estados, d, cartas) {
   const existe = cartas ? new Set(cartas.map(c => c.id)) : null;
@@ -532,6 +649,7 @@ TV.regras = {
   PROVA, ULTIMO, RETA, INTERVALO, FIRME, RODADAS_DIA, METROS, CUMES, TAMANHO, VAGAS, FRENTES, TETO_RETA, PISO_RETA, MEIO_TETO, MEIO_DIAS,
   dia, soma, entre, faltam, virtual, aplicar, responder, podar, reconciliar, liberados, frentes, montarRodada, territorio,
   altitude, cumeDepois, cumePassado, pontos, voltam, vidas, derrubou, capacidade, duracao,
+  FAIXAS, MARCOS, faixa, ponte, marcos, firmaEm, previsao, zigueZague, comNeblina, arranjar,
   camadas: { primeiroDia, ehErroDeFora, erroDeFora, separar, prioridade, abrir, chefao, chefaoInedito, emFamilia, rodizio, rodizioFamilias, repartir, espalhar, ordenarParte },
 };
 if (typeof module !== 'undefined') module.exports = TV.regras;

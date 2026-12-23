@@ -81,6 +81,91 @@ function naParede(alt0, alt1) {
   return [f(alt0), f(alt1)];
 }
 
+/* ---------- depois da gamificação: o que o registro das rodadas conta e o que a tela escolhe mostrar ---------- */
+// `rodadas`: as fechadas, da mais antiga para a mais nova, e a aberta por último. Cada resposta de `resp` é
+// [id, ok, certeza] e, desde a gamificação, pode trazer os dias da ponte (ou 0) e as marcas do que aconteceu: "o" a
+// onça caiu, "n" nó desfeito, "x" a encruzilhada apareceu na reação, "d" uma carta anterior da rodada entregou a
+// resposta (acerto que não prova lembrança). Registro antigo vale como sem ponte e sem marca.
+// Devolve: `ultima` (o resultado da última resposta de cada carta), `atado` (errada com certeza, com o nó por desfazer),
+// `nos` e `oncas` (cartas com nó desfeito e onças caídas), `enc` (cartas em cuja reação a encruzilhada apareceu),
+// `apostas` ([certeza, acertou], em ordem), `maior` (a maior ponte, em dias) e `faixa` (a faixa dela).
+// O prazo da ponte guardado numa resposta: inteiro, de 3 dias até o que a agenda pode marcar (21, e um pouco mais
+// quando a reta final estica a volta). Qualquer outra coisa vale como sem ponte.
+const PONTE_MAX = 45;
+const diasDaPonte = x => (Number.isInteger(x?.[3]) && x[3] >= 3 && x[3] <= PONTE_MAX ? x[3] : 0);
+const marcasDe = x => (typeof x?.[4] === "string" ? x[4] : "");
+// Com `de` (uma história já feita), continua a partir de uma cópia dela, sem mexer no original.
+function historia(rodadas, de) {
+  const h = de ? { ultima: new Map(de.ultima), atado: new Set(de.atado), nos: new Set(de.nos), oncas: new Set(de.oncas), enc: new Set(de.enc), apostas: [...de.apostas], maior: de.maior, faixa: de.faixa }
+    : { ultima: new Map(), atado: new Set(), nos: new Set(), oncas: new Set(), enc: new Set(), apostas: [], maior: 0, faixa: 0 };
+  for (const r of rodadas ?? []) for (const x of Array.isArray(r?.resp) ? r.resp : []) {
+    if (!Array.isArray(x) || typeof x[0] !== "string") continue;
+    const [id, ok, certeza] = x, dias = diasDaPonte(x), m = marcasDe(x);
+    h.ultima.set(id, ok);
+    if (typeof certeza === "boolean") h.apostas.push([certeza, ok === "certo"]);
+    if (ok === "erro" && certeza === true) { h.atado.add(id); h.nos.delete(id); }
+    if (m.includes("n")) { h.atado.delete(id); h.nos.add(id); }
+    if (m.includes("o")) h.oncas.add(id);
+    if (m.includes("x")) h.enc.add(id);
+    if (dias > h.maior) h.maior = dias;
+  }
+  h.faixa = R().faixa(h.maior);
+  return h;
+}
+// A mira: depois de 12 apostas, o que as últimas 30 mostram, sempre em contagem. Lado com menos de 4 não aparece.
+// Devolve { certeza: [acertos, apostas] | null, duvida: [...] | null }, ou null.
+function mira(apostas) {
+  if (!Array.isArray(apostas) || apostas.length < 12) return null;
+  const ult = apostas.slice(-30), lado = c => { const l = ult.filter(a => a[0] === c); return l.length >= 4 ? [l.filter(a => a[1]).length, l.length] : null; };
+  const certeza = lado(true), duvida = lado(false);
+  return certeza || duvida ? { certeza, duvida } : null;
+}
+// Um acontecimento especial por reação, nesta ordem: a onça que cai, o nó desfeito, a primeira ponte de uma faixa,
+// "dessa vez você acertou" e a ponte comum (de 7 dias ou mais; a de 3 dias só aparece no resumo do fim).
+function acontecimento({ derrubou, no, dias, primeira, vez }) {
+  return derrubou ? "onca" : no ? "no" : dias > 0 && primeira ? "ponte1" : vez ? "vez" : dias >= 7 ? "ponte" : null;
+}
+// As linhas do fim da rodada: no máximo quatro, com os pontos por último. `cands`: [{ p, l }], em que `p` é a
+// prioridade (menor primeiro) e `l` a linha; no empate, vale a ordem em que vieram.
+const LINHAS_DO_FIM = 4;
+function quatro(cands, pontos) {
+  const l = cands.map((c, i) => ({ ...c, i })).sort((a, b) => a.p - b.p || a.i - b.i).slice(0, LINHAS_DO_FIM - (pontos ? 1 : 0)).map(c => c.l);
+  return pontos ? [...l, pontos] : l;
+}
+// A carta foi errada na última vez: no jogo (o registro das rodadas) ou, sem resposta no jogo depois disso, fora dele.
+// `e` é o estado guardado da carta (ou nada) e `h`, a história.
+function escapou(c, e, h) {
+  const fora = c.t === "questao" && c.ult?.d ? c.ult : null;
+  if (!e?.u) return !!fora && fora.r !== "certa";
+  if (fora && fora.d >= diaDe(e.u)) return fora.r !== "certa";                   // a resposta de fora é a mais nova: vale ela
+  return h.ultima.get(c.id) === "erro";
+}
+// A encruzilhada: quando a rodada traz dois duelos ou mais da mesma família, a reação do último deles (contando as
+// segundas chances) mostra as duas frases, lado a lado. Aparece na primeira vez que a família se completa numa rodada;
+// depois, só quando houve erro nela na rodada. `it` já tem a resposta. Devolve { lados: [[opção, frase], ...] } e anota
+// a marca "x" na resposta da carta, em `r.resp`; ou null. `enc`: as cartas em cuja reação ela já apareceu.
+// `vivo(x)`: a carta ainda vale na rodada (a que foi respondida em outro lugar depois do começo é pulada, e não se espera por ela).
+function cruza(r, it, { porId, fams, porFam, enc, vivo }) {
+  const c = porId[it.id]; if (c?.t !== "duelo" || !c.fam) return null;
+  const k = famDe(c), lados = fams?.[k];
+  if (!lados || c.o.some(o => typeof lados[o] !== "string")) return null;
+  const itens = r.fila.filter(x => { const y = porId[x.id]; return y?.t === "duelo" && y.fam && famDe(y) === k && (x.r || !vivo || vivo(x)); });
+  if (itens.filter(x => !x.volta).length < 2 || itens.some(x => !x.r)) return null;
+  if (!itens.some(x => x.r[0] === "erro") && (porFam?.[k] || []).some(d => enc.has(d.id))) return null;
+  const e = r.resp.findLast(x => x?.[0] === c.id);
+  if (e) { e[3] ??= 0; e[4] = (e[4] || "") + "x"; }
+  return { lados: Object.keys(lados).map(o => [o, lados[o]]) };
+}
+const diaDe = u => { const t = Date.parse(u); return Number.isFinite(t) ? R().dia(new Date(t)) : ""; };
+const famDe = c => c.tema + "/" + c.fam;
+// O que o jogo já viveu: as rodadas fechadas e a aberta. A história das fechadas (`J.passado`) só é refeita quando o
+// que está guardado muda (`recebe`) ou uma rodada fecha; a da aberta entra por cima, a cada consulta.
+function vivido() {
+  J.passado ||= historia(J.dados.historico?.() ?? []);
+  const r = J.rodada;
+  return r && !J.dados.rodadaFechada?.(r.chave, r.d) ? historia([r], J.passado) : J.passado;
+}
+
 /* ---------- troca de tela, toque e teclado ---------- */
 function mostra(tela, html) {
   J.aoSair?.(); J.aoSair = null;
@@ -198,7 +283,7 @@ function iniciar(op = {}) {
     Promise.resolve().then(() => J.dados.ligar(aoMudar)).then(r => r, () => "fora").then(ligou);
   }
   carregar();
-  return { J, auto, mapa, comecar, seguir, restaurar, atual: () => { const r = J.rodada, i = r ? proximo(r) : -1; return i < 0 ? null : r.fila[i]; } };
+  return { J, auto, mapa, comecar, seguir, restaurar, acampamento, atual: () => { const r = J.rodada, i = r ? proximo(r) : -1; return i < 0 ? null : r.fila[i]; } };
 }
 // No jogo local, outra aba do mesmo navegador pode ter jogado enquanto esta ficou para trás (o jogo aberto pela tela
 // inicial do iPhone pode guardar à parte do Safari: aí uma não vê a outra, e o caminho é a cópia). Antes de mostrar o
@@ -234,6 +319,7 @@ function recebe({ estados, geral }) {
   const toques = obj(geral?.toques), liberados = obj(geral?.liberados);
   for (const id of Object.keys(liberados)) if (desfeito(toques[id])) delete liberados[id];
   J.estados = { ...estados };
+  J.passado = null; // o guardado mudou: a história das rodadas fechadas é relida na próxima consulta
   J.geral = { ...geral, liberados, toques, conquistas: obj(geral?.conquistas), dias: obj(geral?.dias) };
 }
 const desfeito = t => typeof t === "string" && t.endsWith("-");
@@ -270,8 +356,13 @@ async function carregar() {
   J.cartasMap = new Map(base.cartas.map(c => [c.id, c]));
   J.porTema = {};
   for (const c of base.cartas) (J.porTema[c.tema] ||= []).push(c);
+  J.porFam = {}; // os duelos de cada família, pela chave "tema/fam" (a mesma das frases, em `fams`)
+  for (const c of base.cartas) if (c.t === "duelo" && c.fam) (J.porFam[famDe(c)] ||= []).push(c);
   abrirJogo();
 }
+// A placa de uma família fica fincada com dois duelos ou mais, todos firmes (a mesma conta no fim da rodada e no acampamento).
+const famFirme = k => (J.porFam[k] || []).length > 1 && J.porFam[k].every(c => (J.estados[c.id]?.v ?? 0) >= R().FIRME);
+const nomeFam = k => { const l = J.base.fams?.[k]; return (l ? Object.keys(l) : J.porFam[k]?.[0]?.o || []).join(" e "); };
 function confere(b) {
   if (!b || !Array.isArray(b.discs) || !Array.isArray(b.temas) || !Array.isArray(b.cartas)) throw new Error("cartas.json fora do contrato");
   return b;
@@ -363,7 +454,15 @@ function infoTema(tema, t, frente) {
   const ag = textoAgenda(agenda(tema.id), frente);
   if (t.estado === "conquistado") return { texto: `Conquistado: ${firmes}. ${ag}` };
   if (t.estado === "risco") return { texto: `Em risco: ${firmes}${t.atrasadas ? `, ${s(t.atrasadas, "atrasada", "atrasadas")}` : ""}. ${ag}` };
-  return { texto: `Em disputa, ${ESTAGIO[estagio(t, jogadas(tema.id))]}: ${firmes}. ${t.poucas ? "Com poucas cartas, dá para jogar, mas não para conquistar." : "Conquista com 80%."} ${ag}`, desfazer };
+  const pv = R().previsao(J.porTema[tema.id], paraPrever()), vistas = jogadas(tema.id);
+  return { texto: `Em disputa, ${ESTAGIO[estagio(t, vistas)]}: ${vistas} de ${s(t.total, "carta vista", "cartas vistas")}, ${s(t.firmes, "firme", "firmes")}. ${t.poucas ? "Com poucas cartas, dá para jogar, mas não para conquistar." : "Conquista com 80% firmes."} ${ag}`, previsao: pv.dia ? aPartir(pv) : "", desfazer };
+}
+// A previsão começa no primeiro dia em que ainda dá para jogar: depois da rodada a mais (a quarta), é amanhã.
+const paraPrever = () => { const c = contexto(); return (J.geral.dias[c.hoje] || 0) > R().RODADAS_DIA ? { ...c, hoje: R().soma(c.hoje, 1) } : c; };
+// A previsão honesta: o primeiro dia em que alguma carta pode ficar firme, se as voltas que faltam forem acertos.
+function aPartir({ dia, n }) {
+  const podem = `${s(n, "carta pode", "cartas podem")} ficar ${n === 1 ? "firme" : "firmes"}.`, k = R().entre(hoje(), dia);
+  return k <= 0 ? `Hoje, ${podem}` : `A partir de ${k === 1 ? "amanhã" : curta(dia)}, ${podem}`;
 }
 // Liberar por engano tem volta enquanto nenhuma carta do tema foi jogada nem está na rodada aberta.
 function podeDesfazer(id) {
@@ -378,11 +477,15 @@ const ESTAGIO = { fechada: "trilha fechada", aberta: "trilha aberta", clareira: 
 const jogadas = id => (J.porTema[id] || []).filter(c => J.estados[c.id]).length;
 const desenho = e => e === "mata" || e === "fechada" ? TV.ARV : e === "bandeira" ? TV.BAND : e === "risco" ? '<span class="t sinal">!</span>'
   : e === "aberta" ? TV.TRILHA : e === "clareira" ? TV.CLAREIRA : TV.TENDA;
+// A trilha do território em disputa: pedras pela beira, como nas outras trilhas do jogo, duas a mais a cada marco de cartas
+// diferentes já respondidas (regras.js, `marcos`) e, no nono marco, fecha a volta. Não anda para trás.
+const TRILHA_CHEIA = 9, CAMINHO = "M17 43L6 36.500V13.500L22 4.500L38 13.500V36.500L22 45.500";
+const trilhaDoTema = (m, nova = "") => { if (!m) return ""; const d = `pathLength="${TRILHA_CHEIA}" stroke-dasharray="${".01 .49 ".repeat(2 * Math.min(m, TRILHA_CHEIA))}.01 99" d="${CAMINHO}"`; return `<svg class="tr${nova}" viewBox="0 0 44 50" aria-hidden="true"><path class="b" ${d}/><path ${d}/></svg>`; };
 function hex(tema, t, novo, frente) {
-  const k = { mata: "", disputa: "d", conquistado: "c", risco: "r" }[t.estado] ?? "", pct = Math.round(t.pct || 0), e = estagio(t, jogadas(tema.id));
+  const k = { mata: "", disputa: "d", conquistado: "c", risco: "r" }[t.estado] ?? "", pct = Math.round(t.pct || 0), vistas = jogadas(tema.id), e = estagio(t, vistas);
   const fundo = k === "d" ? ` style="background-image:linear-gradient(150deg,rgba(255,255,255,.28),transparent 48%),linear-gradient(to top,var(--agua) ${pct}%,#55aa9b ${pct}%)"` : "";
   const estado = { mata: "na mata", disputa: "em disputa", conquistado: "conquistado", risco: "em risco" }[t.estado] || "";
-  return `<button class="hx ${k}${novo ? " novo" : ""}${frente ? " frente" : ""}" data-id="${esc(tema.id)}" aria-label="${esc(tema.curto || tema.nome)}: ${estado}${ESTAGIO[e] ? `, ${ESTAGIO[e]}` : ""}${k === "d" && t.total ? `, ${pct}% das cartas firmes` : ""}${frente ? ", frente aberta" : ""}"${fundo}>${desenho(e)}${frente ? '<i class="pg"></i>' : ""}</button>`;
+  return `<button class="hx ${k}${novo ? " novo" : ""}${frente ? " frente" : ""}" data-id="${esc(tema.id)}" aria-label="${esc(tema.curto || tema.nome)}: ${estado}${ESTAGIO[e] ? `, ${ESTAGIO[e]}` : ""}${k === "d" && t.total ? `, ${pct}% das cartas firmes` : ""}${frente ? ", frente aberta" : ""}"${fundo}>${k === "d" ? trilhaDoTema(R().marcos(vistas)) : ""}${desenho(e)}${frente ? '<i class="pg"></i>' : ""}</button>`;
 }
 function filas(temas, terr, novos, abertas) {
   const f = []; let i = 0, n = 7;
@@ -438,9 +541,12 @@ const htmlLema = sit => `<p class="lema">${esc(sit.lema)}</p>${sit.sub ? `<p cla
 // O que pede atenção, numa linha: os temas em risco e quantas cartas voltam amanhã. Informa; não cobra.
 function linhaAtencao(terr) {
   const risco = J.base.temas.filter(t => terr[t.id].estado === "risco").map(t => t.curto || t.nome);
-  const am = hoje() < R().ULTIMO ? R().voltam(J.estados, R().soma(hoje(), 1), J.base.cartas) : 0, p = [];
+  const amanha = R().soma(hoje(), 1), am = hoje() < R().ULTIMO ? R().voltam(J.estados, amanha, J.base.cartas) : 0, p = [];
+  const pv = hoje() < R().PROVA ? R().previsao(J.base.cartas, paraPrever()) : { porDia: {} }, firmam = pv.porDia[amanha] || 0;
   if (risco.length) p.push(`Em risco: ${risco.slice(0, 4).join(", ")}${risco.length > 4 ? ` e mais ${risco.length - 4}` : ""}.`);
-  if (am) p.push(`Amanhã ${s(am, "carta volta", "cartas voltam")}.`);
+  if (am) p.push(`Amanhã ${s(am, "carta volta", "cartas voltam")}${firmam ? `; ${s(firmam, "pode ficar firme", "podem ficar firmes")}` : ""}.`);
+  // sem nenhuma carta firme ainda, o mapa diz a primeira data possível
+  if (pv.dia && !(am && firmam && pv.dia === amanha) && !Object.values(terr).some(t => t.firmes)) p.push(aPartir(pv));
   return p.length ? `<p class="atencao">${esc(p.join(" "))}</p>` : "";
 }
 // Os temas liberados, pelo nome: a lista abre e fecha, e o toque num nome leva ao território dele.
@@ -459,12 +565,13 @@ function mapa(op = {}) {
   anotaConquistas(terr);
   const abertas = frentes(), sit = situacao(terr), n = k => Object.values(terr).filter(t => t.estado === k).length, desde = J.desde;
   mostra("mapa", `<header class="cena ${per} toca-quati">${TV.cena(per)}<div class="voo">${TV.tucano()}</div><div class="col"><h1 tabindex="-1" id="tit">Trilha da Vaga</h1><p>${prazoDaProva()}</p></div></header>${linhaRede()}${linhaFicou()}
-<div class="col subida"><div class="rotulo">Altitude: o que você já subiu</div>${TV.faixa(a)}<div class="altura"><b class="t">${mt(a)}</b><span><b>${falta(a)}</b>Cada carta respondida sobe ${R().METROS} m, certa ou errada.</span></div></div>
+<div class="col subida"><div class="rotulo">Altitude: o que você já subiu</div>${TV.faixa(a)}<div class="altura"><b class="t">${mt(a)}</b><span><b>${falta(a)}</b>Cada carta respondida sobe ${R().METROS} m, certa ou errada.</span></div><button class="bt2 camp" id="camp">${TV.TENDA}${nomeDoAcampamento()}</button></div>
 <div class="col"><div class="rotulo terr">Território: o que ficou firme</div><div class="conta"><span><i style="background:var(--espuma)"></i>${s(n("conquistado"), "conquistado", "conquistados")}</span><span><i style="background:var(--agua)"></i>${n("disputa")} em disputa</span><span><i style="background:var(--terra)"></i>${n("risco")} em risco</span><span><i style="background:radial-gradient(#185641 52%,#5aa892 54%)"></i>${n("mata")} na mata</span>${abertas.length ? `<span><i class="pingo"></i>${s(abertas.length, "frente aberta", "frentes abertas")}</span>` : ""}</div>${linhaAtencao(terr)}${listaTemas(terr)}</div>
 ${regioes(terr, novos, abertas)}${htmlGuarda()}
 <div class="barra">${MATO}<div class="col"><div id="info" role="status">${htmlLema(sit)}</div>${sit.botao ? `<button class="bt${sit.discreto ? " claro" : ""}" id="jogar" data-enter>${esc(sit.botao)}</button>` : ""}</div></div>`);
   J.subir = !!sit.subir;
   toque($("#jogar"), sit.vai);
+  toque($("#camp"), acampamento);
   ligaGuarda();
   // o quati da cena responde ao dedo com um pulo. Não é botão: fica fora do teclado e da leitura de tela
   const qc = $(".cena .quati");
@@ -600,6 +707,7 @@ function restaurar(texto) {
 function adotaCurso(c) {
   if (!c || J.rodada || J.dados.emCurso() || J.dados.rodadaFechada?.(c.chave, c.d)) return;
   if (!Array.isArray(c.resp) || !Number.isFinite(c.feitas) || !c.fila.every(it => it && typeof it.id === "string")) return;
+  if (!c.resp.every(x => Array.isArray(x) && typeof x[0] === "string" && typeof x[1] === "string")) return; // resposta estragada: a rodada não entra
   J.rodada = c; J.trilha = null; J.dados.gravarEmCurso(c);
 }
 function escolhe(id, terr, abertas, aviso) {
@@ -608,7 +716,7 @@ function escolhe(id, terr, abertas, aviso) {
   J.sel = id;
   $$(".hx.on").forEach(x => x.classList.remove("on")); b.classList.add("on");
   const inf = aviso ? { texto: aviso } : infoTema(tema, terr[id], abertas.includes(id));
-  $("#info").innerHTML = `<div class="info"><b>${esc(tema.curto || tema.nome)}</b><span>${esc(inf.texto)}</span>${J.subir && !aviso && terr[id].estado !== "mata" ? '<span class="mistura">A rodada mistura os temas da vez.</span>' : ""}${inf.liberar ? '<button class="bt" id="liberar">Já estudei este tema</button>' : inf.desfazer ? '<button class="bt desfaz" id="desfazer">Desfazer: ainda não estudei</button>' : ""}</div>`;
+  $("#info").innerHTML = `<div class="info"><b>${esc(tema.curto || tema.nome)}</b><span>${esc(inf.texto)}</span>${inf.previsao ? `<span class="prev">${esc(inf.previsao)}</span>` : ""}${J.subir && !aviso && terr[id].estado !== "mata" ? '<span class="mistura">A rodada mistura os temas da vez.</span>' : ""}${inf.liberar ? '<button class="bt" id="liberar">Já estudei este tema</button>' : inf.desfazer ? '<button class="bt desfaz" id="desfazer">Desfazer: ainda não estudei</button>' : ""}</div>`;
   // a caixa nasce debaixo do dedo: o segundo toque de um toque duplo no território não pode cair no botão
   const t0 = performance.now(), calma = fn => () => { if (performance.now() - t0 >= PAUSA) fn(); };
   toque($("#liberar"), calma(() => liberar(id)));
@@ -658,17 +766,28 @@ function comecar() {
   const m = R().montarRodada({ ...contexto(), sorte: J.sorte }), agora = J.agora();
   if (!m.itens.length) return mapa();
   const terr = territorios(), temas = [...new Set(m.itens.map(x => J.porId[x.id].tema))];
-  J.rodada = { v: 1, chave: agora.toISOString().replace(/\D/g, "").slice(0, 14) + "-" + Math.floor(J.sorte() * 46656).toString(36),
-    d: R().dia(agora), h: agora.toISOString(), alt0: alt(), n0: m.itens.length, fila: m.itens.map(x => ({ id: x.id, papel: x.papel, ouro: !!x.ouro })),
-    resp: [], pts: 0, certas: 0, feitas: 0, falsas: 0, errou: 0, chefao: null, terr0: Object.fromEntries(temas.map(t => [t, terr[t].estado])) };
+  const chave = agora.toISOString().replace(/\D/g, "").slice(0, 14) + "-" + Math.floor(J.sorte() * 46656).toString(36);
+  // Depois da montagem, e sem mexer no sorteio: a ordem (zigue-zague, rodada sim, rodada não) e a carta com neblina.
+  // As duas ficam na fila guardada: reabrir a página não muda nenhuma. `resg` são as cartas erradas na última vez (o
+  // fim da rodada só fala delas se forem quatro ou mais; antes, o nome seria pista).
+  const vez = Object.values(J.geral.dias).reduce((n, k) => n + (+k || 0), 0), arr = R().arranjar(m.itens, { cartas: J.cartasMap, chave, vez, estados: J.estados, hoje: hoje() });
+  const h = vivido(), resg = m.itens.filter(x => escapou(J.porId[x.id], J.estados[x.id], h)).map(x => x.id);
+  J.rodada = { v: 1, chave,
+    d: R().dia(agora), h: agora.toISOString(), alt0: alt(), n0: m.itens.length, fila: arr.itens.map(x => ({ id: x.id, papel: x.papel, ouro: !!x.ouro, ...(x.id === arr.nb ? { nb: 1 } : {}) })),
+    resp: [], pts: 0, certas: 0, feitas: 0, falsas: 0, errou: 0, chefao: null, terr0: Object.fromEntries(temas.map(t => [t, terr[t].estado])),
+    ...(arr.zz ? { zz: 1 } : {}), ...(resg.length >= RESGATE ? { resg } : {}) };
   J.trilha = null;
   // De onde a rodada partiu, só na memória: as cartas firmes de cada tema e o nível de cada carta. É o que deixa o fim
   // dizer qual território mais avançou. Rodada retomada depois de fechar a página não tem essa referência, e não diz.
+  const fams = [...new Set(m.itens.map(x => J.porId[x.id]).filter(c => c.t === "duelo" && c.fam).map(famDe))];
   J.ref = { chave: J.rodada.chave, firmes: Object.fromEntries(temas.map(t => [t, terr[t].firmes])),
-    niveis: Object.fromEntries(m.itens.map(x => [x.id, R().virtual(J.porId[x.id], J.estados[x.id] ?? null)?.v ?? 0])) };
+    niveis: Object.fromEntries(m.itens.map(x => [x.id, R().virtual(J.porId[x.id], J.estados[x.id] ?? null)?.v ?? 0])),
+    vistas: Object.fromEntries(temas.map(t => [t, jogadas(t)])), fams: Object.fromEntries(fams.map(k => [k, famFirme(k)])) };
   J.dados.gravarEmCurso(J.rodada);
   seguir();
 }
+// A carta foi errada na última vez: no jogo (o registro das rodadas) ou, sem resposta no jogo depois disso, fora dele.
+const RESGATE = 4;
 function continuar() {
   if (J.rodada?.d !== hoje()) return mapa();
   seguir();
@@ -704,22 +823,33 @@ function responder(it, resposta) {
   if (it.r || passou(it)) return null;
   const r = J.rodada, c = J.porId[it.id];
   it.r = [resposta.ok, resposta.certeza];
-  if (it.volta) { J.dados.gravarEmCurso(r); return { pts: 0 }; }
-  const atual = J.estados[c.id] ?? null, antes = R().virtual(c, atual);
+  if (it.volta) { const cruz = encruzilhada(r, it); J.dados.gravarEmCurso(r); return { pts: 0, cruz }; }
+  const atual = J.estados[c.id] ?? null, antes = R().virtual(c, atual), h = vivido();
+  // A ponte se mede no estado de antes da resposta, e não vale se uma carta já respondida nesta rodada entregou esta.
+  const dica = Array.isArray(c.dic) && r.fila.some(x => x !== it && x.r && c.dic.includes(x.id));
+  const dias = R().ponte(c, atual, resposta, hoje(), { dica });
   const { estado: novo, outros, motivo } = R().responder(c, atual, resposta, J.agora(), contexto());
   guarda(c.id, novo);
   for (const [id, e] of Object.entries(outros || {})) guarda(id, e); // na reta final, a agenda de outras cartas muda junto
   const v0 = antes?.v ?? 0, derrubou = it.papel === "chefao" && R().derrubou(antes, novo);
   const pts = R().pontos(it.papel, resposta, { ouro: it.ouro, derrubou });
-  r.pts += pts; r.feitas++; r.resp.push([c.id, resposta.ok, resposta.certeza]);
+  // O nó só se desfaz quando a carta errada com certeza fica firme; "dessa vez" é o primeiro acerto dela, em outro dia.
+  // Com a resposta entregue por uma carta anterior da rodada (`dica`), o acerto segue a agenda de sempre, mas não prova
+  // lembrança: não há ponte, nó desfeito nem "dessa vez", e a marca "d" o tira do resgate.
+  const no = !dica && v0 < R().FIRME && novo.v >= R().FIRME && h.atado.has(c.id), vez = !dica && resposta.ok === "certo" && (atual?.f | 0) === 2 && novo.f === 1;
+  const marcas = (derrubou ? "o" : "") + (no ? "n" : "") + (dica && resposta.ok === "certo" ? "d" : "");
+  r.pts += pts; r.feitas++; r.resp.push([c.id, resposta.ok, resposta.certeza, ...(dias || marcas ? [dias] : []), ...(marcas ? [marcas] : [])]);
   if (resposta.ok === "certo") r.certas++;
   // a segunda chance só existe com cartas no meio: repetir logo depois de ver a resposta não testa a memória
   const denovo = resposta.ok === "erro" && r.fila.slice(r.fila.indexOf(it) + 1).filter(x => !x.r && viva(r, x)).length >= DISTANCIA;
   if (resposta.ok === "erro") { r.errou++; if (denovo) r.fila.push({ id: it.id, papel: it.papel, volta: true }); if (resposta.certeza) r.falsas++; }
   if (it.papel === "chefao") r.chefao = { id: c.id, v0, v1: novo.v, vidas: R().vidas(c, novo) };
+  const cruz = encruzilhada(r, it); // depois de saber se a carta volta: a segunda chance também conta
   J.dados.gravarEmCurso(r);
-  return { pts, v0, novo, derrubou, motivo, volta: denovo, primeiroErro: resposta.ok === "erro" && r.errou === 1 };
+  return { pts, v0, novo, derrubou, motivo, volta: denovo, primeiroErro: resposta.ok === "erro" && r.errou === 1, dias, cruz,
+    evento: acontecimento({ derrubou, no, dias, primeira: dias > 0 && R().faixa(dias) > h.faixa, vez }) };
 }
+const encruzilhada = (r, it) => cruza(r, it, { porId: J.porId, fams: J.base.fams, porFam: J.porFam, enc: vivido().enc, vivo: x => viva(r, x) });
 // Fecha a rodada: grava o registro e a conta do dia em que ela começou. Devolve o resumo para o fim.
 function fechar() {
   const r = J.rodada; J.rodada = null; J.dados.gravarEmCurso(null);
@@ -728,6 +858,7 @@ function fechar() {
   J.geral.dias[r.d] = rodadas;
   J.dados.gravarRodada({ chave: r.chave, d: r.d, h: r.h, alt0: r.alt0, alt1, pts: r.pts, certas: r.certas, feitas: r.feitas, resp: r.resp });
   J.dados.gravarGeral({ dias: { [r.d]: rodadas } });
+  J.passado = null;
   pedeGuardaFirme();
   const terr = territorios(); anotaConquistas(terr);
   const mudou = Object.entries(r.terr0 || {}).filter(([t, e]) => terr[t] && terr[t].estado !== e).map(([t, e]) => ({ tema: t, de: e, para: terr[t].estado }));
@@ -735,7 +866,14 @@ function fechar() {
   J.ref = null;
   const avanco = ref && maisAvancou(Object.keys(ref.firmes).filter(t => terr[t]).map(t => ({ tema: t, firmes0: ref.firmes[t], firmes1: terr[t].firmes, total: terr[t].total,
     subiram: r.resp.filter(([id]) => J.porId[id]?.tema === t && (J.estados[id]?.v ?? 0) > (ref.niveis[id] ?? 0)).length })));
-  return { r, alt1, subiu, rodadas, mudou, avanco, mesmoDia: r.d === hoje(), cume: R().cumePassado(alt1 - subiu, alt1) };
+  // o trecho de trilha que a rodada abriu (o tema que passou de um marco) e as famílias de duelos que ficaram firmes
+  const trecho = ref?.vistas ? Object.keys(ref.vistas).filter(t => terr[t]).map(t => ({ tema: t, antes: ref.vistas[t], vistas: jogadas(t), total: terr[t].total }))
+    .filter(x => R().marcos(x.vistas) > R().marcos(x.antes)).sort((a, b) => (b.vistas - b.antes) - (a.vistas - a.antes))[0] || null : null;
+  const placas = ref?.fams ? Object.keys(ref.fams).filter(k => !ref.fams[k] && famFirme(k)) : [];
+  const pontes = r.resp.map(diasDaPonte).filter(d => d > 0);
+  const fugidas = Array.isArray(r.resg) ? r.resp.filter(x => r.resg.includes(x?.[0])) : [], voltaram = fugidas.filter(x => x[1] === "certo" && !marcasDe(x).includes("d")).length;
+  return { r, alt1, subiu, rodadas, mudou, avanco, trecho, placas, pontes, resgate: fugidas.length >= RESGATE && voltaram ? [voltaram, fugidas.length] : null,
+    mesmoDia: r.d === hoje(), cume: R().cumePassado(alt1 - subiu, alt1) };
 }
 // Depois da primeira rodada, pede ao navegador, uma vez em cada aparelho, que não apague o que o jogo guarda quando
 // faltar espaço. A marca de que já pediu fica só no aparelho: o pedido vale para ele, não para a conta.
@@ -767,12 +905,19 @@ function errosDoChefao(c) {
   if (d.length === 2) return `Você errou esta em ${d[0]} e em ${d[1]}.`;
   return `Você errou esta ${d.length} vezes, a última em ${d.at(-1)}.`;
 }
+// Neblina: numa carta da rodada (marcada na fila, `nb`), as opções começam cobertas. A situação aparece inteira, e o
+// botão abre na hora, sem espera, sem bônus e sem perguntar se a pessoa lembrou. As opções só entram na página depois
+// do toque. `na` guarda que a neblina já foi aberta: reabrir a página não a fecha de novo.
+const comNeblina = it => !!it.nb && !it.na && !it.volta && !it.r;
+const neblina = (alto, q) => `<div class="nebl${q ? " q" : ""}" id="nb" style="min-height:${alto}px"><p>Tente lembrar antes de ver as opções.</p><button class="bt claro" id="ver" data-enter>Ver as opções</button></div>`;
+const lados = c => `<div class="lados">${(Math.random() < .5 ? [0, 1] : [1, 0]).filter(i => i < c.o.length).map(i => `<button class="lado" data-i="${i}">${esc(c.o[i])}</button>`).join("")}<span class="ou" aria-hidden="true">ou</span></div>`;
 const alternativas = c => `<div class="alts">${c.o.map((o, i) => `<button class="alt" data-i="${i}" aria-pressed="false"><b>${LETRAS[i]}</b><span>${o}</span></button>`).join("")}</div><div class="aposta" id="pe"></div>`;
 function corpo(it, c, chefe) {
   if (c.t === "regra") return `<div class="meio"><div class="carta" id="ct"><h3 class="t">${esc(c.q)}</h3></div></div><div id="pe" class="pe-fixo"><button class="bt" id="virar" data-enter>Já tentei, virar a carta</button></div>`;
-  if (c.t === "duelo") return `<div class="meio perto"><h3 class="sit">${esc(c.q)}</h3></div><div class="lados">${(Math.random() < .5 ? [0, 1] : [1, 0]).filter(i => i < c.o.length).map(i => `<button class="lado" data-i="${i}">${esc(c.o[i])}</button>`).join("")}<span class="ou" aria-hidden="true">ou</span></div>`;
+  const nb = comNeblina(it);
+  if (c.t === "duelo") return `<div class="meio perto"><h3 class="sit">${esc(c.q)}</h3></div>${nb ? neblina(234) : lados(c)}`;
   const origem = c.or ? `<p class="orig">${esc(c.or)}</p>` : "", enun = `<div class="enun">${c.h}</div>`;
-  if (!chefe) return `<div class="sobre">${origem}</div>${enun}${alternativas(c)}`;
+  if (!chefe) return `<div class="sobre">${origem}</div>${enun}${nb ? neblina(Math.min(260, 61 * c.o.length), true) : alternativas(c)}`;
   const v = R().vidas(c, J.estados[c.id] ?? null);
   return `<div class="toca">${TV.onca("surge")}${MATO}</div><div class="chefe-t"><h2 class="t" tabindex="-1" id="tit">${it.volta ? "Segunda chance" : "A onça voltou"}</h2><div class="vidas" role="img" aria-label="${s(v, "vida", "vidas")}">${TV.PATA.repeat(v)}</div></div>
 <p class="erros">${it.volta ? "Sem valer pontos." : errosDoChefao(c)}</p>${origem}${enun}${alternativas(c)}`;
@@ -784,7 +929,7 @@ function topoDaCarta(i) {
   const chega = R().cumePassado(r.alt0, r.alt0 + r.n0 * R().METROS);
   const pedras = Array.from({ length: L.pedras }, (_, k) => `<i class="pd${k < L.feitas ? " ok" : ""}" style="left:${naTrilha(L.pedras > 1 ? k / (L.pedras - 1) : 0)}"></i>`).join("");
   J.trilha = p;
-  return { p, de, html: `<div class="topo"><button id="sair" aria-label="Sair da rodada e voltar ao mapa">×</button><div class="trilha" role="img" aria-label="${L.volta ? "Segunda chance" : "Carta"} ${L.n} de ${L.de}">${pedras}${TV.quati(p !== de ? "anda" : "", `left:${naTrilha(de)}`)}<i class="fimt">${chega ? TV.BAND : TV.MARCO}</i></div><div class="placa"><div class="pts"><span class="sv">Pontos: </span><b>${r.pts}</b></div><div class="altm"><span class="sv">Altitude: </span><b>${mt(alt())}</b></div></div></div>` };
+  return { p, de, html: `<div class="topo"><button id="sair" aria-label="Sair da rodada e voltar ao mapa">×</button><div class="trilha${r.zz ? " zz" : ""}" role="img" aria-label="${L.volta ? "Segunda chance" : "Carta"} ${L.n} de ${L.de}">${pedras}${TV.quati(p !== de ? "anda" : "", `left:${naTrilha(de)}`)}<i class="fimt">${chega ? TV.BAND : TV.MARCO}</i></div><div class="placa"><div class="pts"><span class="sv">Pontos: </span><b>${r.pts}</b></div><div class="altm"><span class="sv">Altitude: </span><b>${mt(alt())}</b></div></div></div>` };
 }
 const naTrilha = f => `calc(20px + ${+f.toFixed(4)}*(100% - 71px))`;
 function carta(i) {
@@ -796,7 +941,17 @@ function carta(i) {
   toque($("#vai"), seguir);
   const q = $(".trilha .quati");
   if (topo.p !== topo.de) { void q.getBoundingClientRect(); q.style.left = naTrilha(topo.p); depois(720, () => q.classList.remove("anda")); }
-  ({ regra: ligaRegra, duelo: ligaDuelo, questao: ligaQuestao })[c.t](it, c, chefe);
+  const liga = () => ({ regra: ligaRegra, duelo: ligaDuelo, questao: ligaQuestao })[c.t](it, c, chefe);
+  if (!comNeblina(it)) liga();
+  else {
+    if (c.t === "questao") arrumaTabelas();
+    toque($("#ver"), () => {
+      if (it.r || passou(it)) return; // a outra aba andou: a rodada guardada lá não é coberta pela desta
+      it.na = 1; J.dados.gravarEmCurso(J.rodada);
+      $("#nb").outerHTML = c.t === "duelo" ? lados(c) : alternativas(c);
+      $(".palco").classList.add("abriu"); marca(); liga(); foco($("#tit"));
+    });
+  }
   foco($("#tit"));
 }
 function placar(g) {
@@ -831,10 +986,21 @@ function reageRegra(it, ok) {
   placar(g); humor(ok === "erro" ? "teima fixo" : "feliz");
   if (!it.volta) maisMetros();
   if (ok === "certo") respingo($("#ok"), VERDE);
+  if (ok === "certo" && g.evento === "ponte1") {
+    // a primeira ponte de uma faixa espera o toque, como a regra não lembrada
+    $("#nota").className = "nota feita";
+    $("#nota").innerHTML = `<b>Lembrei tudo${sinal(g.pts)}</b>${feito(g)}`;
+    $("#ok").outerHTML = '<button class="bt tinta" id="vai2">Continuar</button>';
+    marca(); toque($("#vai2"), seguir); foco($("#vai2")); atravessa();
+    return aoFim();
+  }
   if (ok === "certo" || (ok === "meio" && it.volta)) {
-    $("#nota").textContent = (ok === "certo" ? "Lembrei tudo" : "Lembrei em parte") + sinal(g.pts);
-    $("#ok").disabled = true;
-    return depois(ok === "certo" ? 750 : 1100, seguir);
+    $("#nota").innerHTML = esc((ok === "certo" ? "Lembrei tudo" : "Lembrei em parte") + sinal(g.pts)) + (ok === "certo" ? feito(g) : "");
+    if (g.evento !== "ponte") { $("#ok").disabled = true; return depois(ok === "certo" ? 750 : 1100, seguir); }
+    // a ponte comum fica um instante a mais na tela; quem não quer esperar toca em "Continuar"
+    $("#ok").outerHTML = '<button class="bt tinta" id="vai2">Continuar</button>';
+    marca(); toque($("#vai2"), seguir);
+    return depois(1700, seguir);
   }
   // em parte ou nada: a nota diz quando a carta volta e fica na tela até o toque
   $("#nota").className = ok === "erro" ? "nota nao" : "nota nao parte";
@@ -897,6 +1063,7 @@ function ligaQuestao(it, c, chefe) {
 // Tabela larga rola dentro de si, sem empurrar a tela para o lado.
 function arrumaTabelas() {
   $$(".enun table, .alt table").forEach(t => {
+    if (t.closest(".rolar")) return; // já arrumada (a questão com neblina arruma o enunciado antes das alternativas)
     const d = document.createElement("div"); d.className = "rolar";
     if (!t.closest("button")) { d.tabIndex = 0; d.setAttribute("role", "group"); d.setAttribute("aria-label", "Tabela da questão"); }
     t.replaceWith(d); d.append(t);
@@ -942,21 +1109,36 @@ function destino(it, g, chefe) {
   const noTeto = g.v0 >= R().INTERVALO.length - 1;
   return { volta: subiu || noTeto ? volta(g) : "Ela já subiu de nível hoje. " + volta(g) };
 }
+// O acontecimento da reação (um só; quem escolhe é `acontecimento`). A onça que cai já tem a cena dela.
+// `parado`: a reação já teve a cena da onça (uma vida perdida); a ponte aparece pronta, com o quati do outro lado.
+function feito(g, parado) {
+  const dias = `Você lembrou depois de ${g.dias} dias.`;
+  if (g.evento === "no") return `<div class="feito"><div class="nc">${TV.no()}${TV.quati("feliz")}</div><p><b>Nó desfeito.</b> Você corrigiu um erro que parecia certo.</p></div>`;
+  if (g.evento === "ponte1") return `<div class="feito"><div class="pc${parado ? " parado" : ""}">${TV.ponte()}${TV.quati(J.calmo || parado ? "" : "anda")}</div><p><b>${dias}</b> É a primeira vez que você atravessa tanto tempo.</p></div>`;
+  if (g.evento === "vez") return '<p class="feito um"><b>Dessa vez você acertou.</b> Antes, tinha certeza e errou.</p>';
+  if (g.evento === "ponte") return `<p class="feito um">${TV.PONTE}<b>${dias}</b></p>`;
+  return "";
+}
+// O quati atravessa a ponte e para do outro lado (estilo.css, .pc); as pernas param com ele.
+function atravessa() { const q = $(".pc .quati"); if (q && !J.calmo) depois(1500, () => q.classList.remove("anda")); }
+// A encruzilhada: as duas placas, lado a lado, cada uma com a circunstância que decide.
+const cruzamento = cz => cz ? `<div class="cruz"><h4 class="t">O que distingue os dois</h4><div class="cz">${cz.lados.map(([o, f]) => `<div><b>${esc(o)}</b><span>${esc(f)}</span></div>`).join("")}</div></div>` : "";
 // A folha da reação, nesta ordem: o resultado; no erro, o que a pessoa marcou e a resposta certa em destaque; o porquê;
 // o recado da onça; o aviso de falsa segurança; e uma linha miúda com a volta da carta e a fonte. Ela entra no fim da
 // página e rola com ela: por mais longa que seja a explicação, subir a tela mostra de novo a questão, a alternativa
 // certa e a marcada. Só o botão de continuar fica preso embaixo.
 function folha(it, c, g, resposta, chefe, marcou = "") {
   const ok = it.r[0] === "certo", falsa = !ok && it.r[1] === true && !it.volta, d = destino(it, g, chefe);
-  $("#reacao").innerHTML = `<h3 class="t">${g.derrubou ? "A onça caiu" : ok ? "Certo" : "Não foi dessa vez"}${sinal(g.pts)}</h3>`
+  $("#reacao").innerHTML = `<h3 class="t">${g.derrubou ? "A onça caiu" : ok ? "Certo" : "Não foi dessa vez"}${sinal(g.pts)}</h3>` + feito(g, chefe && perdeuVida(g))
     + (ok ? "" : `${marcou ? `<p class="marcou">${marcou}</p>` : ""}<div class="resp"><span class="sv">Resposta certa: </span>${resposta}</div>`)
-    + `<p>${esc(c.a)}</p>${d.onca ? `<p>${d.onca}</p>` : ""}`
+    + `<p>${esc(c.a)}</p>${cruzamento(g.cruz)}${d.onca ? `<p>${d.onca}</p>` : ""}`
     + (falsa ? '<p class="seg"><b>Falsa segurança.</b> Você tinha certeza. Esta carta ganha prioridade.</p>' : "")
     + (ok || it.volta ? "" : subiuTexto(g))
     + (d.volta || c.f ? `<p class="miudo">${d.volta || ""}${c.f ? `<span>${esc(c.f)}</span>` : ""}</p>` : "");
   const f = $("#folha"), pf = $("#pf"); f.classList.toggle("nao", !ok); f.hidden = pf.hidden = false;
   placar(g); humor(ok ? "feliz" : "teima fixo"); marca();
   if (!it.volta) maisMetros();
+  atravessa();
   foco($("#vai"));
   // cabe inteira: vai até o fim da página; não cabe: o título da folha sobe até perto do alto, e o resto rola
   if (f.offsetHeight + pf.offsetHeight <= altoDaTela() - 60) return aoFim();
@@ -968,21 +1150,30 @@ function folha(it, c, g, resposta, chefe, marcou = "") {
 
 /* ---------- fim da rodada ---------- */
 // Cada linha: [cor, desenho, título, texto, tema]. Com `tema`, a linha é um botão que leva ao território no mapa.
-// A primeira é o chão que mudou: a conquista, ou, sem ela, o território que mais avançou na rodada.
+// São quatro, no máximo, com os pontos por último (`quatro`). A primeira é o destaque, um só: a conquista; sem ela, a
+// placa fincada (todos os duelos de uma família firmes), o resgate (quatro ou mais cartas erradas na última vez, com
+// alguma de volta), o território que ganhou carta firme, o trecho de trilha que se abriu, ou o território em que cartas
+// subiram de nível. O resto entra pela ordem de importância.
 function linhasDoFim(res) {
-  const { r } = res, L = [], nome = id => { const t = J.base.temas.find(x => x.id === id); return t?.curto || t?.nome || id; };
-  for (const m of res.mudou) if (m.para === "conquistado") L.push(["c", TV.BAND, nome(m.tema), m.de === "risco" ? "Saiu do risco" : "Território conquistado"]);
-  const a = res.avanco;
-  if (!L.length && a) L.push(["d", desenho(estagio(territorios()[a.tema], jogadas(a.tema))), nome(a.tema),
-    a.ganhou ? `Agora, ${a.firmes1} de ${s(a.total, "carta firme", "cartas firmes")}` : s(a.subiram, "carta subiu de nível", "cartas subiram de nível"), a.tema]);
-  if (res.cume) L.push(["c", TV.BAND, nomeCume(res.cume), `Alcançado nesta rodada, a ${mt(res.cume.alt)}`]);
-  for (const m of res.mudou) if (m.para === "risco") L.push(["r", "!", nome(m.tema), "Ficou em risco"]);
-  if (r.chefao) L.push(textoChefao(r.chefao, nome));
-  if (r.falsas) L.push(["r", r.falsas, "Falsa segurança", r.falsas === 1 ? "Uma carta que você errou com certeza" : `${r.falsas} cartas que você errou com certeza`]);
-  const am = R().voltam(J.estados, R().soma(hoje(), 1), J.base.cartas);
-  if (am) L.push(["d", am, am === 1 ? "Volta amanhã" : "Voltam amanhã", "As erradas de hoje e as que a agenda marcou"]);
-  L.push(["o", (r.pts < 0 ? "−" : "") + Math.abs(r.pts), Math.abs(r.pts) === 1 ? "Ponto" : "Pontos", `${r.certas} de ${s(r.feitas, "carta", "cartas")} de primeira`]);
-  return L;
+  const { r } = res, C = [], nome = id => { const t = J.base.temas.find(x => x.id === id); return t?.curto || t?.nome || id; };
+  const poe = (p, l) => C.push({ p, l }), a = res.avanco, tr = res.trecho, ganhou = res.mudou.find(m => m.para === "conquistado");
+  const doTema = t => desenho(estagio(territorios()[t], jogadas(t)));
+  if (ganhou) poe(0, ["c", TV.BAND, nome(ganhou.tema), ganhou.de === "risco" ? "Saiu do risco" : "Território conquistado"]);
+  else if (res.placas?.length) poe(0, ["c", TV.TRILHA, "Placa fincada", nomeFam(res.placas[0]) + (res.placas.length > 1 ? `, e mais ${res.placas.length - 1}` : "")]);
+  else if (res.resgate) poe(0, ["d", res.resgate[0], res.resgate[0] === 1 ? `1 de ${res.resgate[1]} cartas resgatada` : `${res.resgate[0]} de ${res.resgate[1]} cartas resgatadas`, "Você acertou o que tinha errado da última vez"]);
+  else if (a?.ganhou) poe(0, ["d", doTema(a.tema), nome(a.tema), `Agora, ${a.firmes1} de ${s(a.total, "carta firme", "cartas firmes")}`, a.tema]);
+  // as pedras que já havia, e por cima, um instante depois, as do trecho novo
+  else if (tr) poe(0, ["d", doTema(tr.tema) + trilhaDoTema(R().marcos(tr.antes)) + trilhaDoTema(R().marcos(tr.vistas), " nova"), nome(tr.tema), `Você abriu mais um trecho. ${tr.vistas} de ${s(tr.total, "carta vista", "cartas vistas")}`, tr.tema]);
+  else if (a) poe(0, ["d", doTema(a.tema), nome(a.tema), s(a.subiram, "carta subiu de nível", "cartas subiram de nível"), a.tema]);
+  if (res.cume) poe(1, ["c", TV.BAND, nomeCume(res.cume), `Alcançado nesta rodada, a ${mt(res.cume.alt)}`]);
+  for (const m of res.mudou) if (m.para === "risco") poe(2, ["r", "!", nome(m.tema), "Ficou em risco"]);
+  if (r.chefao && J.porId[r.chefao.id]) poe(!r.chefao.vidas ? 3 : r.chefao.v1 > r.chefao.v0 ? 5 : 8, textoChefao(r.chefao, nome));
+  const pt = res.pontes || [];
+  if (pt.length) poe(4, ["d", TV.PONTE, pt.length === 1 ? "1 carta resistiu ao tempo" : `${pt.length} cartas resistiram ao tempo`, pt.length === 1 ? `Depois de ${Math.max(...pt)} dias` : `A maior distância: ${Math.max(...pt)} dias`]);
+  if (r.falsas) poe(6, ["r", r.falsas, "Falsa segurança", r.falsas === 1 ? "Uma carta que você errou com certeza" : `${r.falsas} cartas que você errou com certeza`]);
+  const amanha = R().soma(hoje(), 1), am = R().voltam(J.estados, amanha, J.base.cartas), firmam = am ? R().previsao(J.base.cartas, paraPrever()).porDia[amanha] || 0 : 0;
+  if (am) poe(7, ["d", am, am === 1 ? "Volta amanhã" : "Voltam amanhã", firmam ? s(firmam, "pode ficar firme", "podem ficar firmes") : "As erradas de hoje e as que a agenda marcou"]);
+  return quatro(C, ["o", (r.pts < 0 ? "−" : "") + Math.abs(r.pts), Math.abs(r.pts) === 1 ? "Ponto" : "Pontos", `${r.certas} de ${s(r.feitas, "carta", "cartas")} de primeira`]);
 }
 function textoChefao(ch, nome) {
   const v = ch.vidas, onca = `Onça de ${nome(J.porId[ch.id]?.tema)}`;
@@ -999,7 +1190,7 @@ function fim(res) {
   const cor = { c: ["var(--espuma)", "#0a2a21"], r: ["var(--terra)", "#fff"], o: ["#f2a63a", "#0a2a21"], d: ["var(--agua)", "#0a2a21"] };
   const conta = !res.mesmoDia ? "Esta rodada contou para o dia em que começou."
     : `${["Primeira", "Segunda", "Terceira"][rodadas - 1] || "Mais uma"} rodada de hoje${ult ? ". A montanha fica aí." : "; o limite é três."}`;
-  mostra("fim", `<header class="cena ${per} baixa">${TV.parede(per, ult ? "acampa" : "escala", J.calmo ? f1 : f0)}</header>${linhaRede()}<div class="col fim"><h2 tabindex="-1" id="tit">${ult ? "Chega por hoje" : "Fim da rodada"}</h2><div class="t placar" id="pl" role="img" aria-label="Subiu ${mt(subiu)}">+0 m</div><p class="onde">${mt(alt1)}. ${falta(alt1)}.</p>${ruim ? '<p class="seco">Rodada difícil. Você subiu do mesmo jeito.</p>' : ""}<p>${conta}</p>
+  mostra("fim", `<header class="cena ${per} baixa">${TV.parede(per, ult ? "acampa" : "escala", J.calmo ? f1 : f0)}</header>${linhaRede()}<div class="col fim"><h2 tabindex="-1" id="tit">${ult ? "Chega por hoje" : res.resgate && !ganhos.length && !res.placas?.length ? "Resgate" : "Fim da rodada"}</h2><div class="t placar" id="pl" role="img" aria-label="Subiu ${mt(subiu)}">+0 m</div><p class="onde">${mt(alt1)}. ${falta(alt1)}.</p>${ruim ? '<p class="seco">Rodada difícil. Você subiu do mesmo jeito.</p>' : ""}<p>${conta}</p>
 <div class="linhas">${linhasDoFim(res).map(linha).join("")}</div><div class="pe-fim"><button class="bt" id="mp" data-enter>${novos.length ? "Ver o que conquistei" : "Voltar ao mapa"}</button></div></div>`);
   toque($("#mp"), () => mapa({ novos, saiu: ganhos[0]?.de === "risco" }));
   $$(".linhas .ir").forEach(b => toque(b, () => mapa({ ir: b.dataset.tema })));
@@ -1016,6 +1207,38 @@ function contaMetros(subiu) {
     const k = Math.min(1, (performance.now() - t0) / dura); f(Math.round(subiu * k));
     if (k >= 1) { clearInterval(t); respingo($("#pl"), VERDE, 20, 140); }
   }, 32);
+}
+
+/* ---------- o acampamento: o que já existe, e só isso ---------- */
+// A cena ganha uma coisa a cada cume passado; embaixo, até cinco linhas, só do que existe. Nada aqui é guardado: sai
+// da altitude, dos estados das cartas e do registro das rodadas. Na véspera da prova, o título é "O que você leva".
+const nomeDoAcampamento = () => hoje() === R().ULTIMO ? "O que você leva" : "Acampamento";
+// Os nomes, sem repetir e sem contar o que ficou de fora: onça e nó não viram número.
+function listaCurta(l, n = 3) { const u = [...new Set(l)]; return u.slice(0, n).join(", ") + (u.length > n ? " e outros" : ""); }
+const COM_ARTIGO = { "lampião": "o lampião", rede: "a rede", fogueira: "a fogueira", varal: "o varal", luneta: "a luneta", canoa: "a canoa", mastro: "o mastro", "bandeira dourada": "a bandeira dourada" };
+function linhasDoAcampamento() {
+  const h = vivido(), L = [], firme = id => J.porId[id] && (J.estados[id]?.v ?? 0) >= R().FIRME;
+  const temaDe = id => { const t = J.base.temas.find(x => x.id === J.porId[id].tema); return t?.curto || t?.nome || ""; };
+  if (h.maior) L.push(["d", TV.PONTE, `${h.maior} dias`, "O maior tempo que uma lembrança sua aguentou"]);
+  const oncas = [...new Set([...h.oncas].filter(firme).map(temaDe))];
+  if (oncas.length) L.push(["o", TV.PATA, oncas.length === 1 ? "Onça que caiu" : "Onças que caíram", listaCurta(oncas)]);
+  const placas = Object.keys(J.porFam).filter(famFirme).map(nomeFam);
+  if (placas.length) L.push(["c", TV.TRILHA, placas.length === 1 ? "Placa fincada" : "Placas fincadas", listaCurta(placas, 2)]);
+  const nos = [...new Set([...h.nos].filter(id => J.porId[id]).map(temaDe))];
+  if (nos.length) L.push(["d", TV.NO, nos.length === 1 ? "Nó desfeito" : "Nós desfeitos", listaCurta(nos)]);
+  const m = mira(h.apostas);
+  if (m) L.push(["o", TV.MIRA, "A mira", [m.certeza && `Com certeza, você acertou ${m.certeza[0]} de ${m.certeza[1]}.`, m.duvida && `Na dúvida, ${m.certeza ? "" : "você acertou "}${m.duvida[0]} de ${m.duvida[1]}.`].filter(Boolean).join(" ")]);
+  return L;
+}
+function acampamento() {
+  const per = periodo(), a = alt(), n = R().CUMES.filter(c => c.alt <= a).length, tem = TV.coisas(n), L = linhasDoAcampamento();
+  const cena = "A barraca e o quati" + (tem.length ? `, com ${tem.length === 1 ? tem[0] : tem.slice(0, -1).join(", ") + " e " + tem.at(-1)}` : "") + ".";
+  const cor = { c: ["var(--espuma)", "#0a2a21"], o: ["#f2a63a", "#0a2a21"], d: ["var(--agua)", "#0a2a21"] };
+  mostra("acampa", `<header class="cena ${per} baixa" role="img" aria-label="${esc(cena)}">${TV.acampamento(per, n)}</header><div class="col fim acampa"><h2 tabindex="-1" id="tit">${nomeDoAcampamento()}</h2>
+<p class="onde">${mt(a)}.${n ? ` Você passou por ${n === 1 ? "um cume" : `${n} cumes`}.` : ""}</p><p>${n ? `O último deixou aqui ${COM_ARTIGO[tem.at(-1)] || esc(tem.at(-1))}.` : "O acampamento-base, ao pé da serra."}</p>
+${L.length ? `<div class="linhas">${L.map(([k, i, b, t], j) => `<div style="--i:${j}"><i style="background:${cor[k][0]};color:${cor[k][1]}">${i.replace("<svg", '<svg width="26" height="26"')}</i><p><b>${esc(b)}</b><span>${esc(t)}</span></p></div>`).join("")}</div>` : ""}
+<div class="pe-fim"><button class="bt claro" id="mp" data-enter>Voltar ao mapa</button></div></div>`);
+  toque($("#mp"), () => mapa()); foco($("#tit"));
 }
 
 /* ---------- a cena do cume: primeiro o caminho feito; num toque, a serra que vem ---------- */
@@ -1054,5 +1277,5 @@ function auto(como = "certo") {
   return proximo(r) >= 0;
 }
 
-TV.jogo = { iniciar, estagio, maisAvancou, naRodada, naParede };
+TV.jogo = { iniciar, estagio, maisAvancou, naRodada, naParede, historia, mira, acontecimento, quatro, escapou, cruza, RESGATE };
 })();
